@@ -126,8 +126,10 @@ public static class GauntletRoster
 
         var ordered = ludwig.Concat(similar).Concat(rest).ToList();
         var ranks = new Dictionary<string, int>(ordered.Count, StringComparer.Ordinal);
+        // Rank 0 is the unset sentinel on Game.PopularityRank, so an insert of 0
+        // would store the database default and drop the first game to the bottom.
         for (var i = 0; i < ordered.Count; i++)
-            ranks[ordered[i].Title] = i;
+            ranks[ordered[i].Title] = i + 1;
         return ranks;
     }
 
