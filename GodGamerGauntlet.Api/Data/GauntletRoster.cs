@@ -31,26 +31,100 @@ public static class GauntletRoster
     public static bool Contains(string title) =>
         TitleKeys.Contains(title.ToLowerInvariant());
 
+    public const string BandLudwig = "ludwig";
+    public const string BandSimilar = "similar";
+    public const string BandCatalog = "catalog";
+
     /// <summary>
-    /// Catalog sort key, lowest first. A game leads when it is high on both
-    /// speedrun.com charts: what people run now, and what has lasted. A game
-    /// missing from a chart is treated as just off that top 100, so a huge
-    /// historical count cannot hold the front row by itself.
+    /// Catalog sort key, lowest first. Ludwig's games lead, then games of the
+    /// same kind, then both speedrun.com charts. A game missing from a chart
+    /// is treated as just off that top 100, so a huge historical count cannot
+    /// hold the front of the catalog by itself.
     /// </summary>
     public static int PopularityRank(Entry entry) =>
         Ranks.TryGetValue(entry.Title, out var rank) ? rank : int.MaxValue;
 
+    /// <summary>Which labeled group this title belongs to on the games list.</summary>
+    public static string ListBand(string title)
+    {
+        if (LudwigTitles.Contains(title)) return BandLudwig;
+        if (SimilarTitles.Contains(title)) return BandSimilar;
+        return BandCatalog;
+    }
+
     /// <summary>One place past either top-100 chart.</summary>
     private const int OffChart = 101;
+
+    /// <summary>The games Ludwig runs, in the order they lead the list.</summary>
+    private static readonly string[] LudwigOrder =
+    [
+        "Chess.com",
+        "GeoGuessr",
+        "Rocket League",
+        "Street Fighter 6",
+        "2XKO",
+        "Rivals of Aether II",
+        "Counter-Strike 2",
+        "League of Legends",
+        "VALORANT",
+        "Fall Guys",
+        "Halo Infinite",
+        "Overwatch (2026)",
+        "Mario Kart 8 Deluxe",
+        "Fortnite: Battle Royale",
+    ];
+
+    private static readonly HashSet<string> LudwigTitles = new(LudwigOrder, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Same kind of game as Ludwig's list, already in the catalog.
+    /// Sorted by chart score inside the band.
+    /// </summary>
+    private static readonly HashSet<string> SimilarTitles = new(StringComparer.Ordinal)
+    {
+        "Seterra (Geoguessr Version)",
+        "Seterra (Old Version)",
+        "Mario Kart World",
+        "F-Zero 99",
+        "Kirby Air Riders",
+        "Diddy Kong Racing",
+        "Superstar Racers",
+        "Hill Climb Racing",
+        "The Simpsons: Hit & Run",
+        "Super Smash Bros. Ultimate",
+        "Stumble Guys",
+        "Marvel Rivals",
+        "Splatoon 2",
+        "Splatoon Raiders",
+        "Titanfall 2",
+        "Destiny 2",
+        "Warframe",
+        "ROBLOX: Arsenal",
+    };
 
     private static readonly IReadOnlyDictionary<string, int> Ranks = BuildRanks();
 
     private static Dictionary<string, int> BuildRanks()
     {
-        var ordered = Games
+        var byTitle = Games.ToDictionary(g => g.Title, StringComparer.Ordinal);
+        var ludwig = LudwigOrder
+            .Where(byTitle.ContainsKey)
+            .Select(title => byTitle[title])
+            .ToList();
+        var pinned = ludwig.Select(g => g.Title).ToHashSet(StringComparer.Ordinal);
+        var similar = Games
+            .Where(g => SimilarTitles.Contains(g.Title) && !pinned.Contains(g.Title))
             .OrderBy(Relevance)
             .ThenBy(g => g.Title, StringComparer.Ordinal)
             .ToList();
+        var similarSet = similar.Select(g => g.Title).ToHashSet(StringComparer.Ordinal);
+        var rest = Games
+            .Where(g => !pinned.Contains(g.Title) && !similarSet.Contains(g.Title))
+            .OrderBy(Relevance)
+            .ThenBy(g => g.Title, StringComparer.Ordinal)
+            .ToList();
+
+        var ordered = ludwig.Concat(similar).Concat(rest).ToList();
         var ranks = new Dictionary<string, int>(ordered.Count, StringComparer.Ordinal);
         for (var i = 0; i < ordered.Count; i++)
             ranks[ordered[i].Title] = i;

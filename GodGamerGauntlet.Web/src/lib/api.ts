@@ -59,6 +59,8 @@ export interface Game {
   isFeatured: boolean;
   /** Position in the roster's display order. */
   popularityRank: number;
+  /** ludwig, similar, or catalog. Older responses omit it. */
+  listBand?: "ludwig" | "similar" | "catalog";
 }
 
 export type RunStatus = "Active" | "Failed" | "Completed";

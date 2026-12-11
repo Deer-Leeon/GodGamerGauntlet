@@ -1394,6 +1394,114 @@
       "allTimeRank": null,
       "recentRank": 100,
       "thumb": "https://upload.wikimedia.org/wikipedia/en/c/c4/GTASABOX.jpg"
+    },
+    {
+      "title": "Chess.com",
+      "abbreviation": "chesscom",
+      "srcGameId": "j1lqq2e6",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/j1lqq2e6/cover?v=43bbf18"
+    },
+    {
+      "title": "GeoGuessr",
+      "abbreviation": "geoguessr",
+      "srcGameId": "m1mnj2jd",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/m1mnj2jd/cover?v=4c6fa5a"
+    },
+    {
+      "title": "Rocket League",
+      "abbreviation": "rocketleague",
+      "srcGameId": "4d7eyz67",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/4d7eyz67/cover?v=9744647"
+    },
+    {
+      "title": "Street Fighter 6",
+      "abbreviation": "sf6",
+      "srcGameId": "3698l7ld",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/3698l7ld/cover?v=98d8625"
+    },
+    {
+      "title": "2XKO",
+      "abbreviation": "2XKO",
+      "srcGameId": "nd27yle1",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/nd27yle1/cover?v=efa6f1d"
+    },
+    {
+      "title": "Rivals of Aether II",
+      "abbreviation": "Rivals_of_Aether_II",
+      "srcGameId": "ldewejed",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/ldewejed/cover?v=50deb33"
+    },
+    {
+      "title": "Counter-Strike 2",
+      "abbreviation": "cs2",
+      "srcGameId": "76r4lxl1",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/76r4lxl1/cover?v=1dad05f"
+    },
+    {
+      "title": "League of Legends",
+      "abbreviation": "lol",
+      "srcGameId": "268xm51p",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/268xm51p/cover?v=76a6908"
+    },
+    {
+      "title": "VALORANT",
+      "abbreviation": "valorant",
+      "srcGameId": "k6qwp296",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/k6qwp296/cover?v=7bf61b8"
+    },
+    {
+      "title": "Halo Infinite",
+      "abbreviation": "halo_infinite_category_extensions",
+      "srcGameId": "m1zkq431",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/m1zkq431/cover?v=1f738a2"
+    },
+    {
+      "title": "Overwatch (2026)",
+      "abbreviation": "overwatch2026",
+      "srcGameId": "9do8nnk1",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/9do8nnk1/cover?v=766c86f"
+    },
+    {
+      "title": "Fortnite: Battle Royale",
+      "abbreviation": "Fortnite_Battle_Royale",
+      "srcGameId": "pdvgrlrd",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/pdvgrlrd/cover?v=cea7c0d"
     }
   ]
 }

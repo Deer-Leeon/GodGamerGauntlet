@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using GodGamerGauntlet.Api.Data;
 using GodGamerGauntlet.Api.Models;
 
 namespace GodGamerGauntlet.Api.Contracts;
@@ -15,11 +16,13 @@ public record GameResponse(
     decimal? NormalPrice,
     decimal? SalePrice,
     bool IsFeatured,
-    int PopularityRank)
+    int PopularityRank,
+    string ListBand)
 {
     public static GameResponse FromEntity(Game game) =>
         new(game.Id, game.Title, game.BaseDifficulty, game.Thumb, game.NormalPrice,
-            game.SalePrice, game.IsFeatured, game.PopularityRank);
+            game.SalePrice, game.IsFeatured, game.PopularityRank,
+            GauntletRoster.ListBand(game.Title));
 }
 
 /// <summary>One page of the searchable catalog (records directory).</summary>

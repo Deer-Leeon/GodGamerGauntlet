@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using GodGamerGauntlet.Api.Data;
+using GodGamerGauntlet.Api.Models;
 using GodGamerGauntlet.Api.Repositories;
 using GodGamerGauntlet.Api.Services;
+using GodGamerGauntlet.Api.Services.Src;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -140,6 +142,29 @@ using (var scope = app.Services.CreateScope())
     await DbInitializer.InitializeAsync(context);
 }
 
+// One game at a time, without turning the catalog-wide import on.
+// SRC_IMPORT_GAMES=chesscom,geoguessr
+var importGames = Environment.GetEnvironmentVariable("SRC_IMPORT_GAMES");
+if (!string.IsNullOrWhiteSpace(importGames))
+{
+    using var scope = app.Services.CreateScope();
+    var importer = scope.ServiceProvider.GetRequiredService<GodGamerGauntlet.Api.Services.Src.SrcImportService>();
+    foreach (var abbreviation in importGames.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        var result = await importer.ImportGameAsync(abbreviation, CancellationToken.None);
+        Console.WriteLine(
+            $"SRC {abbreviation}: {result.Categories} categories, {result.RunsUpserted} runs, {result.RunsSkipped} skipped.");
+        foreach (var note in result.Notes)
+            Console.WriteLine($"SRC {abbreviation}: {note}");
+    }
+
+    return;
+}
+
+// New Ludwig games fill their boards once. A finished import is marked so
+// the next boot does not download them again. The catalog-wide import stays off.
+_ = FillNewLudwigBoardsAsync(app.Services, app.Logger);
+
 // Behind Railway's proxy, TLS terminates upstream; trust X-Forwarded-* so the
 // app sees the original scheme and doesn't 307-redirect CORS preflights.
 var forwardedHeadersOptions = new ForwardedHeadersOptions
@@ -183,6 +208,82 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static async Task FillNewLudwigBoardsAsync(IServiceProvider services, ILogger logger)
+{
+    const string doneNote = "Ludwig first import finished.";
+    string[] abbreviations =
+    [
+        "chesscom",
+        "geoguessr",
+        "rocketleague",
+        "sf6",
+        "2XKO",
+        "Rivals_of_Aether_II",
+        "cs2",
+        "lol",
+        "valorant",
+        "halo_infinite_category_extensions",
+        "overwatch2026",
+        "Fortnite_Battle_Royale",
+    ];
+
+    try
+    {
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (!context.Database.IsNpgsql()) return;
+
+        var importer = scope.ServiceProvider.GetRequiredService<SrcImportService>();
+        foreach (var abbreviation in abbreviations)
+        {
+            try
+            {
+                var link = await context.GameSrcLinks
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(l => l.SrcAbbreviation == abbreviation && l.ImportEnabled);
+                if (link is null) continue;
+
+                var structure = await context.SrcImportCursors.FirstOrDefaultAsync(c =>
+                    c.GameId == link.GameId && c.IsStructure);
+                if (structure?.Note == doneNote) continue;
+
+                logger.LogInformation("SRC first import for {Abbreviation}.", abbreviation);
+                var result = await importer.ImportGameAsync(abbreviation, CancellationToken.None);
+                structure = await context.SrcImportCursors.FirstOrDefaultAsync(c =>
+                    c.GameId == link.GameId && c.IsStructure);
+                if (structure is null)
+                {
+                    structure = new SrcImportCursor
+                    {
+                        Id = Guid.NewGuid(),
+                        GameId = link.GameId,
+                        IsStructure = true,
+                        Completed = true,
+                        UpdatedAt = DateTime.UtcNow,
+                    };
+                    context.SrcImportCursors.Add(structure);
+                }
+
+                structure.Note = doneNote;
+                structure.Completed = true;
+                structure.UpdatedAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+                logger.LogInformation(
+                    "SRC first import {Abbreviation}: {Categories} categories, {Runs} runs.",
+                    abbreviation, result.Categories, result.RunsUpserted);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "SRC first import failed for {Abbreviation}.", abbreviation);
+            }
+        }
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        logger.LogError(ex, "SRC first import for Ludwig's new games failed.");
+    }
+}
 
 /// <summary>Exposes the entry point to WebApplicationFactory-based integration tests.</summary>
 public partial class Program;

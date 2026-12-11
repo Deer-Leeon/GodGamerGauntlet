@@ -119,12 +119,24 @@ public class CatalogTests : IClassFixture<CourtApiFactory>
                 .ToList(),
             titles);
         Assert.True(
+            GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Chess.com"))
+            < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Super Mario 64")));
+        Assert.True(
+            GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Mario Kart 8 Deluxe"))
+            < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Stumble Guys")));
+        Assert.True(
+            GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Stumble Guys"))
+            < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Super Mario 64")));
+        Assert.True(
             GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Super Mario 64"))
             < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Google Snake")));
+        Assert.Equal(GauntletRoster.BandLudwig, GauntletRoster.ListBand("Chess.com"));
+        Assert.Equal(GauntletRoster.BandSimilar, GauntletRoster.ListBand("Stumble Guys"));
+        Assert.Equal(GauntletRoster.BandCatalog, GauntletRoster.ListBand("Super Mario 64"));
         Assert.Equal(
             GauntletRoster.Games.Select(g => g.Title).OrderBy(t => t).ToList(),
             SrcFlagshipMap.Games.Select(g => g.Title).OrderBy(t => t).ToList());
-        Assert.Equal(155, titles.Count);
+        Assert.Equal(167, titles.Count);
         Assert.Contains(titles, t => t == "Celeste");
         Assert.Contains(titles, t => t == "Super Mario 64");
     }

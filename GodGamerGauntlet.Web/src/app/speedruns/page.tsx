@@ -28,7 +28,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import HomeWelcome from "@/components/HomeWelcome";
-import RosterGrid from "@/components/RosterGrid";
+import { BandedRoster } from "@/components/RosterGrid";
 import MomentChips from "@/components/MomentChips";
 import { RunTypeBadge } from "@/components/RunTypeBadge";
 
@@ -424,10 +424,10 @@ export default function FeedPage() {
           </Link>
         </div>
         <p className="mb-4 max-w-2xl text-sm leading-relaxed text-muted">
-          The boards for the games on this page are the verified speedrun.com
-          runs for those games.
+          Ludwig&apos;s games are first. The boards are the verified
+          speedrun.com runs for those games.
         </p>
-        <RosterGrid games={bundle.games} />
+        <BandedRoster games={bundle.games} />
       </section>
 
       <LiveNowRail

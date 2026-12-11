@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCatalog, type CatalogPage } from "@/lib/api";
 import { RosterDisclaimer } from "@/components/RosterDisclaimer";
-import RosterGrid from "@/components/RosterGrid";
+import { BandedRoster } from "@/components/RosterGrid";
 
 const PAGE_SIZE = 40;
 const DEBOUNCE_MS = 300;
@@ -56,9 +56,9 @@ export default function RecordsDirectoryPage() {
         <h1 className="mt-2 text-2xl font-semibold">Games</h1>
         <div className="mt-3 h-1.5 w-20 bg-banner" />
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-          The catalog is speedrun.com’s 100 most-run games and 100 most-active
-          games. Times here are Gauntlet-verified VODs or a runner’s own claimed
-          personal bests; every imported row links out.
+          Ludwig&apos;s games are first, then similar games, then the rest of
+          the catalog. Times here are the verified speedrun.com runs, or a
+          runner&apos;s own claimed personal best. Every imported row links out.
         </p>
         <RosterDisclaimer />
       </header>
@@ -98,7 +98,7 @@ export default function RecordsDirectoryPage() {
 
       {result && result.items.length > 0 && (
           <div className={`mt-6 ${loading ? "opacity-50" : ""}`}>
-            <RosterGrid games={result.items} />
+            <BandedRoster games={result.items} />
           </div>
       )}
 
