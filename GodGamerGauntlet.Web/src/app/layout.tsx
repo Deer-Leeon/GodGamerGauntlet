@@ -64,6 +64,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${outfit.variable} ${russo.variable} ${pressStart.variable} ${jetbrainsMono.variable} antialiased`}
     >
+      <head>
+        <link rel="preconnect" href="https://cdn.cloudflare.steamstatic.com" />
+        <link rel="preconnect" href="https://shared.akamai.steamstatic.com" />
+        <link rel="preconnect" href="https://upload.wikimedia.org" />
+        <link rel="preconnect" href="https://thumb.wikimedia.org" />
+        <link rel="preconnect" href="https://www.speedrun.com" />
+      </head>
       <body className="bg-dark text-muted">
         <Script
           id="ggg-chrome-boot"

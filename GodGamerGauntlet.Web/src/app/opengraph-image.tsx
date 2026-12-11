@@ -26,7 +26,7 @@ export default function OpenGraphImage() {
             textTransform: "uppercase",
           }}
         >
-          THE CHALLENGE
+          SPEEDRUNS
         </div>
         <div
           style={{
@@ -47,7 +47,7 @@ export default function OpenGraphImage() {
             color: "#444444",
           }}
         >
-          Ten wins in a row.
+          Drop games into the timer.
         </div>
         <div
           style={{

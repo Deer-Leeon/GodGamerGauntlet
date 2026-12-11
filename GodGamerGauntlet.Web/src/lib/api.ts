@@ -65,7 +65,7 @@ export type RunStatus = "Active" | "Failed" | "Completed";
 export type RunSlotStatus = "Pending" | "Won" | "Lost";
 export type TimerStatus = "idle" | "running" | "paused" | "finished";
 
-/** Sprint/Marathon/Endurance are live draft modes; Standard/Lite are legacy. */
+/** Standard is the live 10-game run. The other lengths are legacy. */
 export type RunType =
   | "Sprint"
   | "Marathon"
@@ -73,16 +73,23 @@ export type RunType =
   | "Standard"
   | "Lite";
 
+export const GAUNTLET_LENGTH = 10;
+
 export const RUN_TYPE_SLOTS: Record<RunType, number> = {
   Sprint: 3,
   Marathon: 5,
   Endurance: 7,
-  Standard: 10,
+  Standard: GAUNTLET_LENGTH,
   Lite: 5,
 };
 
-export const LIVE_RUN_TYPES: RunType[] = ["Sprint", "Marathon", "Endurance"];
-export const LEGACY_RUN_TYPES: RunType[] = ["Standard", "Lite"];
+export const LIVE_RUN_TYPES: RunType[] = ["Standard"];
+export const LEGACY_RUN_TYPES: RunType[] = [
+  "Sprint",
+  "Marathon",
+  "Endurance",
+  "Lite",
+];
 
 export function isLiveRunType(runType: RunType): boolean {
   return LIVE_RUN_TYPES.includes(runType);
@@ -91,8 +98,8 @@ export function isLiveRunType(runType: RunType): boolean {
 /** Slot count for a run type, tolerant of unknown values from older payloads. */
 export function slotsForRunType(runType: RunType | undefined | null): number {
   return runType
-    ? (RUN_TYPE_SLOTS[runType] ?? RUN_TYPE_SLOTS.Marathon)
-    : RUN_TYPE_SLOTS.Marathon;
+    ? (RUN_TYPE_SLOTS[runType] ?? GAUNTLET_LENGTH)
+    : GAUNTLET_LENGTH;
 }
 
 export interface RunSlot {
@@ -297,6 +304,8 @@ export interface PlayerCard {
   standardRank: number | null;
   liteRank: number | null;
   lastRunAt: string | null;
+  /** Furthest games cleared on a 10-game run. Null when they have none. */
+  bestCleared?: number | null;
 }
 
 /** Public roster. Email is never included. Search finds imported runners too. */
@@ -311,7 +320,7 @@ export function getPlayers(query = "", signal?: AbortSignal): Promise<PlayerCard
 /** The run is created for the authenticated user (JWT required). */
 export function initializeRun(
   gameIds: string[],
-  runType: RunType = "Marathon",
+  runType: RunType = "Standard",
 ): Promise<Run> {
   return request<Run>("/api/runs/initialize", {
     method: "POST",
@@ -347,6 +356,29 @@ export interface LeaderboardEntry {
 }
 
 /** Best Clear per player on one board. */
+export interface AttemptList {
+  gamesCleared: number;
+  attemptCount: number;
+  attempts: LeaderboardEntry[];
+}
+
+/** Every finished 10-game attempt that cleared this many games, fastest first. */
+export function getAttemptList(
+  cleared: number,
+  limit = 50,
+): Promise<LeaderboardEntry[]> {
+  return request<LeaderboardEntry[]>(
+    `/api/leaderboard/attempts?cleared=${cleared}&limit=${limit}`,
+  );
+}
+
+/** Lists that already have an attempt, from 10 games cleared down to 1. */
+export function getAttemptLists(limit = 5): Promise<AttemptList[]> {
+  return request<AttemptList[]>(
+    `/api/leaderboard/attempts/lists?limit=${limit}`,
+  );
+}
+
 export function getLeaderboard(
   runType: RunType = "Marathon",
   limit = 50,

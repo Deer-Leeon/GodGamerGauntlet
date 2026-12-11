@@ -56,6 +56,15 @@ public record ProfileGameDto(
 
 public record SeasonModeChampionDto(string RunType, LeaderboardEntryDto? Entry);
 
+/// <summary>
+/// Every finished 10-game attempt that cleared the same number of games,
+/// fastest clock first.
+/// </summary>
+public record AttemptListDto(
+    int GamesCleared,
+    int AttemptCount,
+    IReadOnlyList<LeaderboardEntryDto> Attempts);
+
 public record SeasonChampionDto(
     string Season,
     string Label,
@@ -98,7 +107,8 @@ public record PlayerCardDto(
     int? EnduranceRank,
     int? StandardRank,
     int? LiteRank,
-    DateTime? LastRunAt);
+    DateTime? LastRunAt,
+    int? BestCleared = null);
 
 public record UserProfileDto(
     Guid Id,

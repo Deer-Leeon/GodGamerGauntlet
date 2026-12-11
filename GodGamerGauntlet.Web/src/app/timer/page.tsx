@@ -85,10 +85,10 @@ export default async function TimerDownloadPage() {
       <p className="text-sm text-muted">Desktop app</p>
       <h1 className="mt-1 text-3xl font-semibold text-ink">GGG Timer</h1>
       <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
-        The clock lives on your PC, like LiveSplit. Start, pause, and split
-        update on your monitor immediately. The website stores the run — it is
-        the ledger, not the tick. Twitch viewers still see stream delay; this
-        app is for you and OBS preview.
+        The timer on the site is where you drag games in and split. This app
+        is that same clock on your PC, so Space and Enter still work while a
+        fullscreen game has the keyboard. The digits update on your monitor
+        immediately. The website stores the run.
       </p>
 
       <div className="mt-8 flex flex-wrap gap-3">
@@ -152,9 +152,9 @@ export default async function TimerDownloadPage() {
       <section className="mt-10 max-w-2xl text-sm text-muted">
         <h2 className="text-lg font-semibold text-ink">What this is not</h2>
         <p className="mt-3 leading-relaxed">
-          Not LiveSplit autosplitters. Not a new clock server. GGG is a 3 / 5
-          / 7 game gauntlet: start, split per game, undo, reset. The site
-          leaderboards and feed trail by a moment on purpose.
+          The desktop app does not include autosplitters. It is the same
+          10-game timer: start, split per game, undo, reset. Build the
+          splits on the website, then open this window for the hotkeys.
         </p>
       </section>
     </main>

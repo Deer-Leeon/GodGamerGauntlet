@@ -112,8 +112,15 @@ public class CatalogTests : IClassFixture<CourtApiFactory>
             .ToList();
 
         Assert.Equal(
-            GauntletRoster.Games.Select(g => g.Title).ToList(),
+            GauntletRoster.Games
+                .OrderBy(g => GauntletRoster.PopularityRank(g))
+                .ThenBy(g => g.Title)
+                .Select(g => g.Title)
+                .ToList(),
             titles);
+        Assert.True(
+            GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Super Mario 64"))
+            < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Google Snake")));
         Assert.Equal(
             GauntletRoster.Games.Select(g => g.Title).OrderBy(t => t).ToList(),
             SrcFlagshipMap.Games.Select(g => g.Title).OrderBy(t => t).ToList());

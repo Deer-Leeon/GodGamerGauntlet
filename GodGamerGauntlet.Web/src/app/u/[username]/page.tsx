@@ -9,8 +9,6 @@ import {
   getMyPendingRuns,
   getProfile,
   getUserSpeedruns,
-  LEGACY_RUN_TYPES,
-  LIVE_RUN_TYPES,
   type ProfileGame,
   type ProfileLiveRun,
   type ProfileMode,
@@ -137,6 +135,11 @@ export default function ProfilePage() {
     if (historyFilter === "All") return profile.runs;
     return profile.runs.filter((run) => run.runType === historyFilter);
   }, [profile, historyFilter]);
+
+  const historyFilters = useMemo((): HistoryFilter[] => {
+    if (!profile || profile.runs.length === 0) return [];
+    return ["All", ...new Set(profile.runs.map((run) => run.runType))];
+  }, [profile]);
 
   if (loading) {
     return (
@@ -303,17 +306,24 @@ export default function ProfilePage() {
       {tab === "gauntlets" && (
         <>
           <section className="mt-8 grid gap-8 sm:grid-cols-3">
-            <ModeCard label="Sprint" mode={profile.sprint} />
-            <ModeCard label="Marathon" mode={profile.marathon} />
-            <ModeCard label="Endurance" mode={profile.endurance} />
+            <ModeCard label="10 games" mode={profile.standard} />
           </section>
-          {(profile.standard.attempts > 0 || profile.lite.attempts > 0) && (
+          {(profile.sprint.attempts > 0 ||
+            profile.marathon.attempts > 0 ||
+            profile.endurance.attempts > 0 ||
+            profile.lite.attempts > 0) && (
             <section className="mt-8 grid gap-8 sm:grid-cols-2">
-              {profile.standard.attempts > 0 && (
-                <ModeCard label="Legacy Standard" mode={profile.standard} />
+              {profile.sprint.attempts > 0 && (
+                <ModeCard label="Sprint" mode={profile.sprint} />
+              )}
+              {profile.marathon.attempts > 0 && (
+                <ModeCard label="Marathon" mode={profile.marathon} />
+              )}
+              {profile.endurance.attempts > 0 && (
+                <ModeCard label="Endurance" mode={profile.endurance} />
               )}
               {profile.lite.attempts > 0 && (
-                <ModeCard label="Legacy Lite" mode={profile.lite} />
+                <ModeCard label="Lite" mode={profile.lite} />
               )}
             </section>
           )}
@@ -330,14 +340,7 @@ export default function ProfilePage() {
               aria-label="Filter history"
               className="mt-4 flex gap-6 border-b border-gold/20 text-sm"
             >
-              {(["All", ...LIVE_RUN_TYPES, ...LEGACY_RUN_TYPES] as const)
-                .filter((filter) => {
-                  if (filter === "All") return true;
-                  if (filter === "Sprint" || filter === "Marathon" || filter === "Endurance")
-                    return true;
-                  return profile.runs.some((run) => run.runType === filter);
-                })
-                .map((filter) => (
+              {historyFilters.map((filter) => (
                 <button
                   key={filter}
                   role="tab"
@@ -349,7 +352,7 @@ export default function ProfilePage() {
                       : "border-transparent text-faint hover:text-ink"
                   }`}
                 >
-                  {filter}
+                  {filter === "Standard" ? "10 games" : filter}
                 </button>
               ))}
             </div>

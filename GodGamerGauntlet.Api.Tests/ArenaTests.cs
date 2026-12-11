@@ -176,7 +176,106 @@ public class ArenaTests : IClassFixture<CourtApiFactory>
     }
 
     [Fact]
-    public async Task Initialize_accepts_sprint_and_rejects_legacy_or_wrong_length()
+    public async Task Attempt_lists_follow_games_cleared_on_ten_game_runs()
+    {
+        var (fastId, fastName) = await RegisterAsync("att_fast");
+        var (slowId, slowName) = await RegisterAsync("att_slow");
+        var (shortId, shortName) = await RegisterAsync("att_one");
+        var (sprintId, sprintName) = await RegisterAsync("att_spr");
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var games = Enumerable.Range(0, 10)
+                .Select(i => new Game
+                {
+                    Id = Guid.NewGuid(),
+                    Title = $"Attempt Game {i}",
+                    BaseDifficulty = 10 + i,
+                })
+                .ToArray();
+            db.AddRange(games);
+            var end = DateTime.UtcNow.AddDays(-1);
+            db.Add(MakeAttempt(fastId, RunStatus.Failed, 1_000_000, end, 2, games));
+            db.Add(MakeAttempt(slowId, RunStatus.Failed, 4_000_000, end.AddMinutes(5), 2, games));
+            db.Add(MakeAttempt(fastId, RunStatus.Failed, 0, end.AddMinutes(8), 2, games));
+            db.Add(MakeAttempt(shortId, RunStatus.Failed, 500_000, end, 1, games));
+            db.Add(MakeClear(sprintId, RunType.Sprint, 100_000, end, games[0], games[1], games[2]));
+            await db.SaveChangesAsync();
+        }
+
+        var client = _factory.CreateClient();
+        var two = JsonDocument.Parse(await (await client.GetAsync(
+                "/api/leaderboard/attempts?cleared=2&limit=50"))
+            .Content.ReadAsStringAsync()).RootElement;
+        var names = two.EnumerateArray()
+            .Select(entry => entry.GetProperty("streamerName").GetString())
+            .Where(name => name is not null && name.StartsWith("att_", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(new[] { fastName, slowName, fastName }, names);
+        Assert.Equal(1_000_000, two.EnumerateArray().First(entry =>
+            entry.GetProperty("streamerName").GetString() == fastName).GetProperty("elapsedMs").GetInt64());
+        Assert.DoesNotContain(two.EnumerateArray(), entry =>
+            entry.GetProperty("streamerName").GetString() == sprintName);
+
+        var one = JsonDocument.Parse(await (await client.GetAsync(
+                "/api/leaderboard/attempts?cleared=1&limit=50"))
+            .Content.ReadAsStringAsync()).RootElement;
+        Assert.Contains(one.EnumerateArray(), entry =>
+            entry.GetProperty("streamerName").GetString() == shortName);
+        Assert.DoesNotContain(one.EnumerateArray(), entry =>
+            entry.GetProperty("streamerName").GetString() == fastName);
+
+        var lists = JsonDocument.Parse(await (await client.GetAsync(
+                "/api/leaderboard/attempts/lists?limit=5"))
+            .Content.ReadAsStringAsync()).RootElement;
+        var ours = lists.EnumerateArray()
+            .Where(list => list.GetProperty("attempts").EnumerateArray().Any(entry =>
+                (entry.GetProperty("streamerName").GetString() ?? "").StartsWith("att_", StringComparison.Ordinal)))
+            .Select(list => list.GetProperty("gamesCleared").GetInt32())
+            .ToArray();
+        Assert.Equal(new[] { 2, 1 }, ours);
+
+        var rejected = await client.GetAsync("/api/leaderboard/attempts?cleared=0");
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+    }
+
+    /// <summary>A finished 10-game run with the first <paramref name="won"/> slots beaten.</summary>
+    private static Run MakeAttempt(
+        Guid userId, RunStatus status, long elapsedMs, DateTime endTime, int won, Game[] games)
+    {
+        var run = new Run
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            StartTime = endTime.AddHours(-2),
+            EndTime = endTime,
+            Status = status,
+            RunType = RunType.Standard,
+            TimerStatus = "finished",
+            TimerElapsedMs = elapsedMs,
+        };
+        for (var i = 0; i < games.Length; i++)
+        {
+            var slotStatus = i < won
+                ? RunSlotStatus.Won
+                : i == won && status == RunStatus.Failed
+                    ? RunSlotStatus.Lost
+                    : RunSlotStatus.Pending;
+            run.Slots.Add(new RunSlot
+            {
+                Id = Guid.NewGuid(),
+                GameId = games[i].Id,
+                Position = i + 1,
+                Status = slotStatus,
+                SplitTimeMs = slotStatus == RunSlotStatus.Won ? (i + 1) * 100_000 : null,
+            });
+        }
+        return run;
+    }
+
+    [Fact]
+    public async Task Initialize_accepts_ten_games_and_rejects_shorter_lengths()
     {
         var client = _factory.CreateClient();
         var username = $"init_{Guid.NewGuid():N}"[..20];
@@ -192,23 +291,26 @@ public class ArenaTests : IClassFixture<CourtApiFactory>
             .Content.ReadAsStringAsync()).RootElement;
         var ids = gamesJson.EnumerateArray()
             .Select(g => g.GetProperty("id").GetGuid())
-            .Take(7)
+            .Take(10)
             .ToList();
-        Assert.True(ids.Count >= 7);
+        Assert.Equal(10, ids.Count);
 
-        var fourSprint = await client.PostAsJsonAsync(
+        var sprint = await client.PostAsJsonAsync(
             "/api/runs/initialize",
-            new { gameIds = ids.Take(4).ToList(), runType = "Sprint" });
-        Assert.Equal(HttpStatusCode.BadRequest, fourSprint.StatusCode);
+            new { gameIds = ids, runType = "Sprint" });
+        Assert.Equal(HttpStatusCode.BadRequest, sprint.StatusCode);
 
-        var legacy = await client.PostAsJsonAsync(
+        var shortRun = await client.PostAsJsonAsync(
             "/api/runs/initialize",
-            new { gameIds = ids.Take(3).ToList(), runType = "Standard" });
-        Assert.Equal(HttpStatusCode.BadRequest, legacy.StatusCode);
+            new { gameIds = ids.Take(9).ToList(), runType = "Standard" });
+        Assert.Equal(HttpStatusCode.BadRequest, shortRun.StatusCode);
 
         var ok = await client.PostAsJsonAsync(
             "/api/runs/initialize",
-            new { gameIds = ids.Take(3).ToList(), runType = "Sprint" });
+            new { gameIds = ids, runType = "Standard" });
         ok.EnsureSuccessStatusCode();
+        var created = JsonDocument.Parse(await ok.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(10, created.GetProperty("totalSlots").GetInt32());
+        Assert.Equal("Standard", created.GetProperty("runType").GetString());
     }
 }

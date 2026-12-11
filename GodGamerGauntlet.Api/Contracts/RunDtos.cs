@@ -10,7 +10,7 @@ namespace GodGamerGauntlet.Api.Contracts;
 public record InitializeRunRequest(
     [Required, MinLength(RunTypes.MinLiveSlotCount), MaxLength(RunTypes.MaxLiveSlotCount)]
     List<Guid> GameIds,
-    // "Sprint", "Marathon", or "Endurance"; defaults to Marathon when omitted.
+    // Omitted means the 10-game run. Shorter lengths are no longer accepted.
     string? RunType = null);
 
 public record ReportMatchRequest(

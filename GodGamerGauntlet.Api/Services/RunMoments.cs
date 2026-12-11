@@ -16,12 +16,16 @@ public static class RunMoments
         if (isPersonalBest) moments.Add("New PB");
         if (isFirstClear)
         {
-            moments.Add($"First {runType.DisplayName()} Clear");
+            moments.Add(runType == RunType.Standard
+                ? "First Clear"
+                : $"First {runType.DisplayName()} Clear");
         }
 
         if (status == RunStatus.Failed)
         {
             var stoppedOn = Math.Min(slotsCompleted + 1, totalSlots);
+            if (runType == RunType.Standard)
+                moments.Add($"Cleared {slotsCompleted} of {totalSlots}");
             moments.Add($"Died on game {stoppedOn}");
             if (runType.IsDeepProgress(slotsCompleted))
             {
@@ -41,6 +45,13 @@ public static class RunMoments
         int? boardRank,
         int? wouldBeRank)
     {
+        if (runType == RunType.Standard)
+        {
+            if (status == RunStatus.Completed && boardRank is int place)
+                return $"Cleared {totalSlots} · #{place}";
+            return $"Cleared {slotsCompleted} of {totalSlots}";
+        }
+
         var mode = runType.DisplayName();
         if (status == RunStatus.Failed)
         {

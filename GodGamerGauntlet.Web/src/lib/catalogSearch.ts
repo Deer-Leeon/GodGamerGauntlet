@@ -88,7 +88,7 @@ function matchesFilters(game: Game, filters: SearchFilters): boolean {
   return true;
 }
 
-/** Roster display order (PopularityRank: all-time chart, then active-only). */
+/** Default catalog order: relevance from both speedrun.com charts. */
 function compareFeatured(a: Game, b: Game): number {
   if (a.popularityRank !== b.popularityRank) {
     return a.popularityRank - b.popularityRank;

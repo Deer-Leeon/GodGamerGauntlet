@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  GAUNTLET_LENGTH,
   getGames,
   initializeRun,
-  RUN_TYPE_SLOTS,
   type Game,
-  type Run,
-  type RunType,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { RunTypeBadge } from "@/components/RunTypeBadge";
+import { formatSpeedrunTime } from "@/components/SpeedrunTimer";
 import {
   PAGE_SIZE,
   highlightTitle,
@@ -27,24 +26,6 @@ import {
   restoreDraftSlots,
   saveDraftLineup,
 } from "@/lib/draftLineup";
-
-const MODES: { id: RunType; label: string; blurb: string }[] = [
-  {
-    id: "Sprint",
-    label: "Sprint",
-    blurb: "Three full-game speedruns, start to finish.",
-  },
-  {
-    id: "Marathon",
-    label: "Marathon",
-    blurb: "Five full-game speedruns. The standard night.",
-  },
-  {
-    id: "Endurance",
-    label: "Endurance",
-    blurb: "Seven full-game speedruns. Bring a long VOD.",
-  },
-];
 
 function formatScore(value: number): string {
   return value.toLocaleString("en-US", {
@@ -77,20 +58,75 @@ function GameThumb({ game }: { game: Game }) {
   );
 }
 
+type DragPayload =
+  | { kind: "game"; id: string }
+  | { kind: "slot"; index: number };
+
+function placeGame(
+  slots: (Game | null)[],
+  game: Game,
+  index: number,
+): (Game | null)[] {
+  if (index < 0 || index >= slots.length) return slots;
+  const next = slots.slice();
+  const from = next.findIndex((slot) => slot?.id === game.id);
+  if (from === index) return slots;
+  if (from !== -1) {
+    [next[from], next[index]] = [next[index], next[from]];
+    return next;
+  }
+  if (next[index] == null) {
+    next[index] = game;
+    return next;
+  }
+  let empty = -1;
+  for (let i = index + 1; i < next.length; i += 1) {
+    if (next[i] == null) {
+      empty = i;
+      break;
+    }
+  }
+  if (empty === -1) {
+    for (let i = index - 1; i >= 0; i -= 1) {
+      if (next[i] == null) {
+        empty = i;
+        break;
+      }
+    }
+  }
+  if (empty === -1) return slots;
+  if (empty > index) {
+    for (let i = empty; i > index; i -= 1) next[i] = next[i - 1];
+  } else {
+    for (let i = empty; i < index; i += 1) next[i] = next[i + 1];
+  }
+  next[index] = game;
+  return next;
+}
+
+function readDrag(raw: string): DragPayload | null {
+  if (raw.startsWith("game:")) return { kind: "game", id: raw.slice(5) };
+  if (raw.startsWith("slot:")) {
+    const index = Number(raw.slice(5));
+    return Number.isInteger(index) ? { kind: "slot", index } : null;
+  }
+  return null;
+}
+
 export default function DraftRoomPage() {
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [games, setGames] = useState<Game[]>([]);
-  const [runType, setRunType] = useState<RunType>("Marathon");
-  const slotCount = RUN_TYPE_SLOTS[runType];
-  const activeMode = MODES.find((m) => m.id === runType) ?? MODES[1];
+  const slotCount = GAUNTLET_LENGTH;
   const [slots, setSlots] = useState<(Game | null)[]>(() =>
-    Array(RUN_TYPE_SLOTS.Marathon).fill(null),
+    Array(GAUNTLET_LENGTH).fill(null),
   );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [createdRun, setCreatedRun] = useState<Run | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const dragRef = useRef<DragPayload | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CatalogSort>("featured");
   const [page, setPage] = useState(1);
@@ -106,10 +142,7 @@ export default function DraftRoomPage() {
         if (cancelled) return;
         setGames(fetchedGames);
         const saved = loadDraftLineup();
-        if (saved) {
-          setRunType(saved.runType);
-          setSlots(restoreDraftSlots(fetchedGames, saved));
-        }
+        if (saved) setSlots(restoreDraftSlots(fetchedGames, saved));
         setLineupReady(true);
       })
       .catch((error: unknown) => {
@@ -129,8 +162,8 @@ export default function DraftRoomPage() {
 
   useEffect(() => {
     if (!lineupReady) return;
-    saveDraftLineup(runType, slots);
-  }, [lineupReady, runType, slots]);
+    saveDraftLineup(slots);
+  }, [lineupReady, slots]);
 
   const draftedIds = useMemo(
     () => new Set(slots.filter((g): g is Game => g !== null).map((g) => g.id)),
@@ -224,30 +257,15 @@ export default function DraftRoomPage() {
     });
   }
 
-  /**
-   * Resizes the board, keeping drafted picks in order. Shrinking drops
-   * anything past the new length.
-   */
-  function changeMode(next: RunType) {
-    if (next === runType) return;
-    const size = RUN_TYPE_SLOTS[next];
-    setRunType(next);
-    setLaunchError(null);
-    setSlots((current) => {
-      const drafted = current.filter((game): game is Game => game !== null);
-      return Array.from({ length: size }, (_, i) => drafted[i] ?? null);
-    });
-  }
-
   async function launchGauntlet() {
     if (!boardFull || !user) return;
     setLaunching(true);
     setLaunchError(null);
     try {
       const gameIds = slots.map((game) => game!.id);
-      const run = await initializeRun(gameIds, runType);
+      const run = await initializeRun(gameIds);
       clearDraftLineup();
-      setCreatedRun(run);
+      router.push(`/control/${run.id}`);
     } catch (error: unknown) {
       setLaunchError(
         error instanceof Error ? error.message : "Failed to initialize run.",
@@ -257,42 +275,44 @@ export default function DraftRoomPage() {
     }
   }
 
-  if (createdRun) {
-    return (
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-16">
-        <p className="text-sm text-muted">Run ready</p>
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h1 className="text-2xl font-semibold">Lineup locked</h1>
-          <RunTypeBadge runType={createdRun.runType} />
-        </div>
-        <dl className="mt-6 border-t border-ink/10">
-          <div className="flex items-baseline justify-between gap-4 border-b border-ink/10 py-4">
-            <dt className="text-sm text-muted">Run ID</dt>
-            <dd className="truncate font-mono text-sm text-ink">
-              {createdRun.id}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4 border-b border-ink/10 py-4">
-            <dt className="text-sm text-muted">Lineup</dt>
-            <dd className="font-mono text-xl tabular-nums text-gold">
-              {formatScore(createdRun.totalDifficultyScore)}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4 border-b border-ink/10 py-4">
-            <dt className="text-sm text-muted">Status</dt>
-            <dd className="text-sm text-ink">
-              {createdRun.status} · {createdRun.totalSlots} games
-            </dd>
-          </div>
-        </dl>
-        <Link
-          href={`/run/${createdRun.id}`}
-          className="mt-8 self-start bg-banner px-4 py-2.5 text-sm transition hover:bg-banner/90"
-        >
-          Open run tracker
-        </Link>
-      </main>
-    );
+  function beginDrag(event: DragEvent, payload: DragPayload) {
+    const target = event.target as HTMLElement;
+    if (target.closest("button, a")) {
+      event.preventDefault();
+      return;
+    }
+    dragRef.current = payload;
+    const token =
+      payload.kind === "game" ? `game:${payload.id}` : `slot:${payload.index}`;
+    event.dataTransfer.setData("text/plain", token);
+    event.dataTransfer.effectAllowed = payload.kind === "game" ? "copy" : "move";
+  }
+
+  function dropOn(index: number) {
+    const payload = dragRef.current;
+    dragRef.current = null;
+    setOverIndex(null);
+    if (!payload) return;
+    if (payload.kind === "slot") {
+      setSlots((current) => {
+        if (
+          payload.index < 0 ||
+          payload.index >= current.length ||
+          index < 0 ||
+          index >= current.length ||
+          payload.index === index
+        ) {
+          return current;
+        }
+        const next = current.slice();
+        [next[payload.index], next[index]] = [next[index], next[payload.index]];
+        return next;
+      });
+      return;
+    }
+    const game = games.find((item) => item.id === payload.id);
+    if (!game) return;
+    setSlots((current) => placeGame(current, game, index));
   }
 
   return (
@@ -300,17 +320,17 @@ export default function DraftRoomPage() {
       <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink/15 pb-6">
         <div>
           <p className="font-pixel text-[10px] leading-6 text-banner">
-            BUILD A LINEUP
+            THE TIMER
           </p>
-          <h1 className="mt-2 text-2xl font-semibold">Draft</h1>
+          <h1 className="mt-2 text-2xl font-semibold">Timer</h1>
           <div className="mt-3 h-1.5 w-20 bg-banner" />
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Build a {slotCount}-game speedrun gauntlet from the roster.
-            Lineups are free; sign in only to start the clock.
+            Drag {slotCount} games into the splits, in the order you will play
+            them. Sign in only when you start the clock.
           </p>
         </div>
         <div className="text-right">
-          <p className="text-sm text-faint">Slots</p>
+          <p className="text-sm text-faint">Splits</p>
           <p className="font-mono text-2xl tabular-nums text-gold">
             {filledCount}/{slotCount}
           </p>
@@ -325,32 +345,6 @@ export default function DraftRoomPage() {
         </div>
       </header>
 
-      <div
-        role="radiogroup"
-        aria-label="Gauntlet mode"
-        className="mt-6 flex gap-6 border-b border-ink/10 text-sm"
-      >
-        {MODES.map((mode) => (
-          <button
-            key={mode.id}
-            role="radio"
-            aria-checked={runType === mode.id}
-            onClick={() => changeMode(mode.id)}
-            className={`-mb-px border-b-2 pb-3 transition ${
-              runType === mode.id
-                ? "border-banner text-banner"
-                : "border-transparent text-faint hover:text-ink"
-            }`}
-          >
-            {mode.label}
-            <span className="ml-1.5 text-faint">
-              {RUN_TYPE_SLOTS[mode.id]}
-            </span>
-          </button>
-        ))}
-      </div>
-      <p className="mt-4 text-sm leading-relaxed text-muted">{activeMode.blurb}</p>
-
       {loadError && (
         <p className="mt-4 text-sm text-red-400/90">
           Could not load draft data: {loadError}
@@ -360,8 +354,8 @@ export default function DraftRoomPage() {
       {!authLoading && !user && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-2 border-ink/15 px-5 py-4">
           <p className="text-sm leading-relaxed text-muted">
-            Building a lineup is free. An account is only needed to start the
-            clock — the run is posted under your name.
+            Building the splits is free. An account is only needed to start
+            the clock. The run is posted under your name.
           </p>
           <Link
             href="/login?next=/draft"
@@ -373,7 +367,7 @@ export default function DraftRoomPage() {
       )}
       {user && (
         <p className="mt-5 text-sm text-faint">
-          Drafting as <span className="text-ink">{user.username}</span>
+          Building as <span className="text-ink">{user.username}</span>
         </p>
       )}
 
@@ -444,7 +438,7 @@ export default function DraftRoomPage() {
                 className="border border-ink/15 bg-surface px-3 py-2 text-sm text-ink outline-none"
                 aria-label="Sort roster"
               >
-                <option value="featured">Roster order</option>
+                <option value="featured">Relevance</option>
                 <option value="relevance">Best match</option>
                 <option value="title">Title A–Z</option>
                 <option value="difficulty">Difficulty</option>
@@ -477,10 +471,24 @@ export default function DraftRoomPage() {
             {pagedGames.map(({ game }) => {
               const drafted = draftedIds.has(game.id);
               return (
-                <li key={game.id} className="feed-row flex items-center gap-4 py-4">
+                <li
+                  key={game.id}
+                  draggable={!drafted && !boardFull}
+                  onDragStart={(event) =>
+                    beginDrag(event, { kind: "game", id: game.id })
+                  }
+                  onDragEnd={() => {
+                    dragRef.current = null;
+                    setOverIndex(null);
+                  }}
+                  className={`feed-row flex items-center gap-4 py-4 ${
+                    drafted || boardFull ? "" : "cursor-grab active:cursor-grabbing"
+                  }`}
+                >
                   <Link
                     href={`/records/${game.id}`}
                     title={game.title}
+                    draggable={false}
                     className="shrink-0"
                   >
                     <GameThumb game={game} />
@@ -517,7 +525,7 @@ export default function DraftRoomPage() {
                     disabled={drafted || boardFull}
                     className="shrink-0 border border-ink/20 px-3.5 py-1.5 text-sm text-ink transition enabled:hover:border-banner enabled:hover:text-banner disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {drafted ? "Drafted" : "Add"}
+                    {drafted ? "In timer" : "Add"}
                   </button>
                 </li>
               );
@@ -535,20 +543,58 @@ export default function DraftRoomPage() {
         </section>
 
         <section>
-          <h2 className="mb-4 flex flex-wrap items-baseline gap-2 text-sm font-medium text-ink">
-            Lineup
-            <span className="font-mono tabular-nums text-faint">
-              {slotCount} slots
-            </span>
-            <RunTypeBadge runType={runType} />
-          </h2>
+          <div className="mb-4">
+            <p className="font-mono text-3xl tabular-nums leading-none text-gold">
+              {formatSpeedrunTime(0)}
+            </p>
+            <h2 className="mt-4 flex flex-wrap items-baseline gap-2 text-sm font-medium text-ink">
+              Splits
+              <span className="font-mono tabular-nums text-faint">
+                {slotCount}
+              </span>
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-faint">
+              Drop a game on a row. Drop a row on another row to swap.
+            </p>
+          </div>
           <ol className="feed-list">
             {slots.map((game, index) => {
               const position = index + 1;
+              const armed = overIndex === index;
               return (
                 <li
                   key={position}
-                  className="feed-row flex items-center gap-3 py-3.5"
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect =
+                      dragRef.current?.kind === "slot" ? "move" : "copy";
+                    setOverIndex(index);
+                  }}
+                  onDragLeave={(event) => {
+                    const next = event.relatedTarget;
+                    if (next instanceof Node && event.currentTarget.contains(next)) {
+                      return;
+                    }
+                    setOverIndex((current) => (current === index ? null : current));
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const fromEvent = readDrag(event.dataTransfer.getData("text/plain"));
+                    if (fromEvent && !dragRef.current) dragRef.current = fromEvent;
+                    dropOn(index);
+                  }}
+                  className={`feed-row flex items-center gap-3 border-2 py-3.5 ${
+                    armed ? "border-banner bg-banner/5" : "border-transparent"
+                  } ${game ? "cursor-grab active:cursor-grabbing" : ""}`}
+                  draggable={game !== null}
+                  onDragStart={(event) => {
+                    if (!game) return;
+                    beginDrag(event, { kind: "slot", index });
+                  }}
+                  onDragEnd={() => {
+                    dragRef.current = null;
+                    setOverIndex(null);
+                  }}
                 >
                   <span className="w-6 shrink-0 font-mono text-sm tabular-nums text-faint">
                     {position}
@@ -558,6 +604,7 @@ export default function DraftRoomPage() {
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/records/${game.id}`}
+                          draggable={false}
                           className="block truncate text-sm text-ink hover:text-banner"
                         >
                           {game.title}
@@ -603,7 +650,9 @@ export default function DraftRoomPage() {
                       </div>
                     </>
                   ) : (
-                    <span className="flex-1 text-sm text-faint">Empty</span>
+                    <span className="flex-1 text-sm text-faint">
+                      Drop a game here
+                    </span>
                   )}
                 </li>
               );
@@ -624,8 +673,8 @@ export default function DraftRoomPage() {
                 }`}
               >
                 {boardFull
-                  ? "Sign in to launch"
-                  : `Fill all ${slotCount} slots (${filledCount}/${slotCount})`}
+                  ? "Sign in to start"
+                  : `Drop ${slotCount - filledCount} more`}
               </Link>
             ) : (
               <button
@@ -641,8 +690,8 @@ export default function DraftRoomPage() {
                 {launching
                   ? "Starting…"
                   : boardFull
-                    ? `Launch ${runType}`
-                    : `Fill all ${slotCount} slots (${filledCount}/${slotCount})`}
+                    ? "Start timer"
+                    : `Drop ${slotCount - filledCount} more`}
               </button>
             )}
           </div>

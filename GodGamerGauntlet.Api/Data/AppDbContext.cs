@@ -125,7 +125,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // Leaderboards are ranked per run type.
             entity.HasIndex(r => r.RunType);
 
-            // A Run has 3–7 RunSlots (Sprint/Marathon/Endurance), or 5/10 for legacy Lite/Standard.
+            // A live run has 10 RunSlots. Legacy rows may have 3, 5, or 7.
             entity.HasMany(r => r.Slots)
                   .WithOne(s => s.Run)
                   .HasForeignKey(s => s.RunId)

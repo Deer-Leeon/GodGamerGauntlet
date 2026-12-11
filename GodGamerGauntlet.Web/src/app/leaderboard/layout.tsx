@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Boards",
   description:
-    "Sprint, Marathon, and Endurance boards. Best Clears, this month, and furthest DNF.",
+    "Every 10-game attempt, listed by how many games were cleared. Fastest time first.",
 };
 
 export default function LeaderboardLayout({

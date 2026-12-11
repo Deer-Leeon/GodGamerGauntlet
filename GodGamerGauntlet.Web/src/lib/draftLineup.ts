@@ -1,9 +1,4 @@
-import {
-  RUN_TYPE_SLOTS,
-  isLiveRunType,
-  type Game,
-  type RunType,
-} from "@/lib/api";
+import { GAUNTLET_LENGTH, type Game, type RunType } from "@/lib/api";
 
 const KEY = "ggg_draft_lineup";
 
@@ -12,11 +7,11 @@ export interface SavedDraftLineup {
   gameIds: (string | null)[];
 }
 
-export function saveDraftLineup(runType: RunType, slots: (Game | null)[]): void {
+export function saveDraftLineup(slots: (Game | null)[]): void {
   if (typeof window === "undefined") return;
   const payload: SavedDraftLineup = {
-    runType,
-    gameIds: slots.map((game) => game?.id ?? null),
+    runType: "Standard",
+    gameIds: Array.from({ length: GAUNTLET_LENGTH }, (_, index) => slots[index]?.id ?? null),
   };
   window.sessionStorage.setItem(KEY, JSON.stringify(payload));
 }
@@ -26,15 +21,13 @@ export function loadDraftLineup(): SavedDraftLineup | null {
   try {
     const raw = window.sessionStorage.getItem(KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedDraftLineup;
-    if (!isLiveRunType(parsed.runType) || !Array.isArray(parsed.gameIds)) {
-      return null;
-    }
-    const size = RUN_TYPE_SLOTS[parsed.runType];
-    return {
-      runType: parsed.runType,
-      gameIds: parsed.gameIds.slice(0, size),
-    };
+    const parsed = JSON.parse(raw) as Partial<SavedDraftLineup>;
+    if (!Array.isArray(parsed.gameIds)) return null;
+    const gameIds = parsed.gameIds
+      .slice(0, GAUNTLET_LENGTH)
+      .map((id) => (typeof id === "string" ? id : null));
+    while (gameIds.length < GAUNTLET_LENGTH) gameIds.push(null);
+    return { runType: "Standard", gameIds };
   } catch {
     return null;
   }
@@ -50,9 +43,8 @@ export function restoreDraftSlots(
   saved: SavedDraftLineup,
 ): (Game | null)[] {
   const byId = new Map(games.map((game) => [game.id, game]));
-  const size = RUN_TYPE_SLOTS[saved.runType];
-  return Array.from({ length: size }, (_, i) => {
-    const id = saved.gameIds[i];
+  return Array.from({ length: GAUNTLET_LENGTH }, (_, index) => {
+    const id = saved.gameIds[index];
     return id ? (byId.get(id) ?? null) : null;
   });
 }

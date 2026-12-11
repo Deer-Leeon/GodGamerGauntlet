@@ -38,13 +38,13 @@ public class OverlayTests : IClassFixture<CourtApiFactory>
             .Content.ReadAsStringAsync()).RootElement;
         var ids = gamesJson.EnumerateArray()
             .Select(g => g.GetProperty("id").GetGuid())
-            .Take(3)
+            .Take(10)
             .ToList();
-        Assert.Equal(3, ids.Count);
+        Assert.Equal(10, ids.Count);
 
         var init = await client.PostAsJsonAsync(
             "/api/runs/initialize",
-            new { gameIds = ids, runType = "Sprint" });
+            new { gameIds = ids, runType = "Standard" });
         init.EnsureSuccessStatusCode();
         var run = JsonDocument.Parse(await init.Content.ReadAsStringAsync()).RootElement;
         var runId = run.GetProperty("id").GetGuid();

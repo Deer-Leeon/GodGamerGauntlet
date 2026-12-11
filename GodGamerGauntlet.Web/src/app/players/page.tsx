@@ -97,7 +97,7 @@ export default function PlayersPage() {
           <span>Player</span>
           <span className="text-right">Clears</span>
           <span className="text-right">DNFs</span>
-          <span className="text-right">Best rank</span>
+          <span className="text-right">Best</span>
           <span className="text-right">Last run</span>
         </div>
 
@@ -151,27 +151,12 @@ export default function PlayersPage() {
   );
 }
 
-function ranksOf(player: PlayerCard): { n: number; label: string }[] {
-  const ranks: { n: number; label: string }[] = [];
-  if (player.sprintRank != null) ranks.push({ n: player.sprintRank, label: "Sprint" });
-  if (player.marathonRank != null) ranks.push({ n: player.marathonRank, label: "Marathon" });
-  if (player.enduranceRank != null) ranks.push({ n: player.enduranceRank, label: "Endurance" });
-  if (player.standardRank != null) ranks.push({ n: player.standardRank, label: "Std" });
-  if (player.liteRank != null) ranks.push({ n: player.liteRank, label: "Lite" });
-  return ranks;
-}
-
 function rankLine(player: PlayerCard): string | null {
-  const ranks = ranksOf(player);
-  if (ranks.length === 0) return null;
-  const best = Math.min(...ranks.map((rank) => rank.n));
-  const winners = ranks.filter((rank) => rank.n === best);
-  if (winners.length === 1) return `#${winners[0].n} ${winners[0].label}`;
-  return `#${best}`;
+  if (player.bestCleared == null || player.bestCleared <= 0) return null;
+  return player.bestCleared === 1 ? "1 game" : `${player.bestCleared} games`;
 }
 
 function rankTitle(player: PlayerCard): string | null {
-  const ranks = ranksOf(player);
-  if (ranks.length === 0) return null;
-  return ranks.map((rank) => `#${rank.n} ${rank.label}`).join(" · ");
+  if (player.bestCleared == null || player.bestCleared <= 0) return null;
+  return `Furthest attempt cleared ${rankLine(player)} of 10`;
 }

@@ -36,6 +36,36 @@ public class LeaderboardController(IRecordBook recordBook) : ControllerBase
         return Ok(entries);
     }
 
+    /// <param name="cleared">How many games the attempt beat, from 1 to 10.</param>
+    /// <param name="limit">How many attempts to return (1–200, default 50).</param>
+    [HttpGet("attempts")]
+    [ProducesResponseType(typeof(IEnumerable<LeaderboardEntryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetAttempts(
+        [FromQuery] int cleared,
+        [FromQuery] int limit = 50,
+        CancellationToken cancellationToken = default)
+    {
+        if (cleared < 1 || cleared > RunTypes.StandardSlotCount)
+        {
+            return BadRequest("cleared must be from 1 to 10.");
+        }
+
+        var entries = await recordBook.GetAttemptListAsync(cleared, limit, cancellationToken);
+        return Ok(entries);
+    }
+
+    /// <summary>Lists that already have an attempt, from 10 games cleared down to 1.</summary>
+    [HttpGet("attempts/lists")]
+    [ProducesResponseType(typeof(IEnumerable<AttemptListDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAttemptLists(
+        [FromQuery] int limit = 5,
+        CancellationToken cancellationToken = default)
+    {
+        var lists = await recordBook.GetAttemptListsAsync(limit, cancellationToken);
+        return Ok(lists);
+    }
+
     [HttpGet("survival")]
     [ProducesResponseType(typeof(IEnumerable<LeaderboardEntryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

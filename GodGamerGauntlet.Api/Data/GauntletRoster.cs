@@ -22,7 +22,7 @@ public static class GauntletRoster
         int? AllTimeRank,
         int? RecentRank);
 
-    /// <summary>All-time chart first, then games that are only on the active chart.</summary>
+    /// <summary>Roster games, in file order. Display order is <see cref="PopularityRank"/>.</summary>
     public static readonly IReadOnlyList<Entry> Games = Load();
 
     public static readonly IReadOnlySet<string> TitleKeys =
@@ -31,9 +31,46 @@ public static class GauntletRoster
     public static bool Contains(string title) =>
         TitleKeys.Contains(title.ToLowerInvariant());
 
-    /// <summary>Catalog sort key. All-time rank leads; active-only games follow.</summary>
+    /// <summary>
+    /// Catalog sort key, lowest first. A game leads when it is high on both
+    /// speedrun.com charts: what people run now, and what has lasted. A game
+    /// missing from a chart is treated as just off that top 100, so a huge
+    /// historical count cannot hold the front row by itself.
+    /// </summary>
     public static int PopularityRank(Entry entry) =>
-        entry.AllTimeRank ?? (100 + (entry.RecentRank ?? 999));
+        Ranks.TryGetValue(entry.Title, out var rank) ? rank : int.MaxValue;
+
+    /// <summary>One place past either top-100 chart.</summary>
+    private const int OffChart = 101;
+
+    private static readonly IReadOnlyDictionary<string, int> Ranks = BuildRanks();
+
+    private static Dictionary<string, int> BuildRanks()
+    {
+        var ordered = Games
+            .OrderBy(Relevance)
+            .ThenBy(g => g.Title, StringComparer.Ordinal)
+            .ToList();
+        var ranks = new Dictionary<string, int>(ordered.Count, StringComparer.Ordinal);
+        for (var i = 0; i < ordered.Count; i++)
+            ranks[ordered[i].Title] = i;
+        return ranks;
+    }
+
+    /// <summary>
+    /// Lower is more relevant. Current activity is weighted slightly ahead of
+    /// the all-time chart. Category-extension boards are the same game again,
+    /// so they sort behind the main cards.
+    /// </summary>
+    private static double Relevance(Entry entry)
+    {
+        var recent = entry.RecentRank ?? OffChart;
+        var allTime = entry.AllTimeRank ?? OffChart;
+        var score = (0.55 * recent) + (0.45 * allTime);
+        if (entry.Title.Contains("Category Extensions", StringComparison.OrdinalIgnoreCase))
+            score += OffChart;
+        return score;
+    }
 
     private static IReadOnlyList<Entry> Load()
     {

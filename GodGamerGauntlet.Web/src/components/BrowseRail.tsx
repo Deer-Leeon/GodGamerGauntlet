@@ -149,8 +149,7 @@ export default function BrowseRail() {
         <section>
           <h2>Best runs</h2>
           <p className="browse-rail-blurb">
-            Almost at a Clear — last stretch of a Sprint, Marathon, or
-            Endurance.
+            Furthest into a 10-game run.
           </p>
           {bestRuns.length === 0 ? (
             <p className="browse-rail-empty">

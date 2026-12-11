@@ -74,14 +74,14 @@ public class RunController(
     {
         if (!RunTypes.TryParse(request.RunType, out var runType) || runType.IsLegacy())
         {
-            return BadRequest("runType must be 'Sprint', 'Marathon', or 'Endurance'.");
+            return BadRequest("A run is 10 games.");
         }
 
         var requiredSlotCount = runType.SlotCount();
         if (request.GameIds.Count != requiredSlotCount)
         {
             return BadRequest(
-                $"A {runType} gauntlet needs exactly {requiredSlotCount} game ids, ordered by slot position.");
+                $"A run needs exactly {requiredSlotCount} game ids, ordered by slot position.");
         }
 
         var userId = CurrentUserId;

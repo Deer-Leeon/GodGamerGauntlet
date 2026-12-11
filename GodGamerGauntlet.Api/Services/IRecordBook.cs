@@ -16,6 +16,22 @@ public interface IRecordBook
         int limit,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Every finished 10-game attempt that cleared exactly <paramref name="gamesCleared"/>
+    /// games, fastest clock first. Untimed attempts sort last.
+    /// </summary>
+    Task<IReadOnlyList<LeaderboardEntryDto>> GetAttemptListAsync(
+        int gamesCleared,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The 1–10 lists that already have an attempt, from 10 games cleared down to 1.
+    /// </summary>
+    Task<IReadOnlyList<AttemptListDto>> GetAttemptListsAsync(
+        int perList,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SeasonChampionDto>> GetHallOfFameAsync(
         CancellationToken cancellationToken = default);
 

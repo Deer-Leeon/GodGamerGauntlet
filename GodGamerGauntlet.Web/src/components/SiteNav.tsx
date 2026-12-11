@@ -8,13 +8,15 @@ import { useNotifications } from "@/lib/useNotifications";
 import type { User } from "@/lib/api";
 import { timeAgo } from "@/components/RunSocial";
 
-const links = [
-  { href: "/", label: "Feed" },
+const front = [{ href: "/", label: "Ludwig" }];
+
+const speedruns = [
+  { href: "/speedruns", label: "Speedruns" },
   { href: "/how", label: "How it works" },
   { href: "/records", label: "Games" },
   { href: "/leaderboard", label: "Boards" },
   { href: "/players", label: "Players" },
-  { href: "/draft", label: "Draft" },
+  { href: "/draft", label: "Timer" },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -40,20 +42,27 @@ export default function SiteNav() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm">
-          {links.map((link) => {
+          {[...front, ...speedruns].map((link, index) => {
             const active = isActive(pathname, link.href);
             return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={
-                  active
-                    ? "border-b-2 border-banner px-3 py-1 text-ink"
-                    : "border-b-2 border-transparent px-3 py-1 text-faint transition hover:text-ink"
-                }
-              >
-                {link.label}
-              </Link>
+              <span key={link.href} className="inline-flex items-center">
+                {index === front.length && (
+                  <span
+                    aria-hidden
+                    className="mx-1 hidden h-4 w-px bg-ink/20 sm:inline-block"
+                  />
+                )}
+                <Link
+                  href={link.href}
+                  className={
+                    active
+                      ? "border-b-2 border-banner px-3 py-1 text-ink"
+                      : "border-b-2 border-transparent px-3 py-1 text-faint transition hover:text-ink"
+                  }
+                >
+                  {link.label}
+                </Link>
+              </span>
             );
           })}
         </div>

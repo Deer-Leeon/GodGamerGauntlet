@@ -227,7 +227,7 @@ export default function LiveRunTrackerPage() {
       <main className="site-content flex-1 px-6 py-10">
         <div className="h-24 animate-pulse border-b border-white/12" />
         <div className="mt-6 space-y-0">
-          {Array.from({ length: RUN_TYPE_SLOTS.Endurance }).map((_, i) => (
+          {Array.from({ length: RUN_TYPE_SLOTS.Standard }).map((_, i) => (
             <div key={i} className="h-16 animate-pulse border-b border-white/8" />
           ))}
         </div>
@@ -243,10 +243,10 @@ export default function LiveRunTrackerPage() {
         </h1>
         <p className="text-sm text-faint">{loadError}</p>
         <Link
-          href="/"
+          href="/speedruns"
           className="border border-white/20 px-4 py-2 text-sm text-ink transition hover:bg-white/5"
         >
-          Back to the feed
+          Back to speedruns
         </Link>
       </main>
     );
@@ -301,10 +301,10 @@ export default function LiveRunTrackerPage() {
   return (
     <main className="site-content flex-1 px-5 py-8 sm:px-7">
       <Link
-        href="/"
+        href="/speedruns"
         className="mb-5 inline-block text-sm text-faint transition hover:text-ink"
       >
-        ← Back to feed
+        ← Back to speedruns
       </Link>
 
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-gold/20 pb-6">
@@ -343,7 +343,13 @@ export default function LiveRunTrackerPage() {
             {duration ? ` · ${duration}` : ""}
           </p>
           <StreamLinkList links={run.streamLinks} live={!isOver} />
-          {isOver && placement && run.status === "Completed" && (
+          {isOver && placement && run.status === "Completed" && run.runType === "Standard" && (
+            <p className="mt-2 text-sm text-muted">
+              #{placement.wouldBeRank} of {placement.boardSize} on the{" "}
+              {placement.runType} list
+            </p>
+          )}
+          {isOver && placement && run.status === "Completed" && run.runType !== "Standard" && (
             <p className="mt-2 text-sm text-muted">
               {placement.isPersonalBest ? (
                 <>
@@ -369,7 +375,7 @@ export default function LiveRunTrackerPage() {
               )}
             </p>
           )}
-          {isOver && placement?.nextRank != null && (placement.pointsToNext ?? 0) > 0 && (
+          {isOver && run.runType !== "Standard" && placement?.nextRank != null && (placement.pointsToNext ?? 0) > 0 && (
             <p className="mt-1 text-sm text-faint">
               {formatScore(placement.pointsToNext ?? 0)} behind #{placement.nextRank}
               {placement.nextUsername ? ` · ${placement.nextUsername}` : ""}
@@ -381,7 +387,12 @@ export default function LiveRunTrackerPage() {
           {isOver && placement?.boardRank === 1 && (
             <p className="mt-1 text-sm text-gold">You hold 1st</p>
           )}
-          {isOver && run.status === "Failed" && (
+          {isOver && run.status === "Failed" && run.runType === "Standard" && wonCount > 0 && placement && (
+            <p className="mt-1 text-sm text-faint">
+              #{placement.wouldBeRank} of {placement.boardSize} on the {wonCount}-game list.
+            </p>
+          )}
+          {isOver && run.status === "Failed" && run.runType !== "Standard" && (
             <p className="mt-1 text-sm text-faint">Clear the lineup to place.</p>
           )}
         </div>

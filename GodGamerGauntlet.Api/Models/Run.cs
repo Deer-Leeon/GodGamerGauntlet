@@ -14,7 +14,7 @@ public class Run
 
     public RunStatus Status { get; set; }
 
-    /// <summary>Sprint (3), Marathon (5), Endurance (7). Legacy Standard (10) / Lite (5) still rank.</summary>
+    /// <summary>Live runs are Standard (10 games). Sprint, Marathon, Endurance, and Lite are legacy lengths.</summary>
     public RunType RunType { get; set; } = RunType.Marathon;
 
     public double TotalDifficultyScore { get; set; }

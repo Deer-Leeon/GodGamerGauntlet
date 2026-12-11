@@ -5,29 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { formatSpeedrunTime } from "@/components/SpeedrunTimer";
 import {
-  getHallOfFame,
-  getLeaderboard,
-  getSurvivalBoard,
-  LIVE_RUN_TYPES,
-  RUN_TYPE_SLOTS,
+  GAUNTLET_LENGTH,
+  getAttemptList,
   type LeaderboardEntry,
-  type RunType,
-  type SeasonChampion,
 } from "@/lib/api";
 
-const MODES: { id: RunType; label: string }[] = LIVE_RUN_TYPES.map((id) => ({
-  id,
-  label: `${id} (${RUN_TYPE_SLOTS[id]} games)`,
-}));
-
-type View = "all" | "current" | "survival" | "seasons";
-
-const VIEWS: { id: View; label: string }[] = [
-  { id: "all", label: "All-time" },
-  { id: "current", label: "This month" },
-  { id: "survival", label: "Furthest DNF" },
-  { id: "seasons", label: "Hall of fame" },
-];
+const CLEARED_COUNTS = Array.from(
+  { length: GAUNTLET_LENGTH },
+  (_, index) => GAUNTLET_LENGTH - index,
+);
 
 function formatScore(value: number): string {
   return value.toLocaleString("en-US", {
@@ -52,44 +38,33 @@ function formatClock(ms: number | null): string {
 }
 
 export default function LeaderboardPage() {
-  const [runType, setRunType] = useState<RunType>("Marathon");
-  const [view, setView] = useState<View>("all");
+  const [cleared, setCleared] = useState(GAUNTLET_LENGTH);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [seasons, setSeasons] = useState<SeasonChampion[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState<LeaderboardEntry | null>(null);
+
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("cleared");
+    const parsed = Number(raw);
+    if (parsed >= 1 && parsed <= GAUNTLET_LENGTH) setCleared(parsed);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
 
-    const request =
-      view === "seasons"
-        ? getHallOfFame().then((fetched) => {
-            if (!cancelled) {
-              setSeasons(fetched);
-              setEntries([]);
-            }
-          })
-        : (view === "survival"
-            ? getSurvivalBoard(runType)
-            : getLeaderboard(runType, 50, view)
-          ).then((fetched) => {
-            if (!cancelled) {
-              setEntries(fetched);
-              setSeasons([]);
-            }
-          });
-
-    request
+    getAttemptList(cleared, 100)
+      .then((fetched) => {
+        if (!cancelled) setEntries(fetched);
+      })
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(
             error instanceof Error
               ? error.message
-              : "Failed to load the leaderboard.",
+              : "Failed to load the list.",
           );
         }
       })
@@ -100,16 +75,16 @@ export default function LeaderboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [runType, view]);
+  }, [cleared]);
 
-  const blurb =
-    view === "survival"
-      ? "Deepest DNF per player. How far they walked before the lineup ended them."
-      : view === "current"
-        ? "Best Clear this month. Harder lineups rank higher."
-        : view === "seasons"
-          ? "Monthly #1s. All-time PBs still live on profiles."
-          : "Best Clear per player. Harder lineups rank higher.";
+  function selectCleared(next: number) {
+    setCleared(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("cleared", String(next));
+    window.history.replaceState(null, "", url);
+  }
+
+  const gamesLabel = cleared === 1 ? "1 game" : `${cleared} games`;
 
   return (
     <main className="site-content flex-1 px-5 py-8 sm:px-7">
@@ -120,82 +95,53 @@ export default function LeaderboardPage() {
           </p>
           <h1 className="mt-2 text-2xl font-semibold">Boards</h1>
           <div className="mt-3 h-1.5 w-20 bg-banner" />
-          <p className="mt-4 text-sm leading-relaxed text-muted">{blurb}</p>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            Every attempt that cleared {gamesLabel}. A run is always{" "}
+            {GAUNTLET_LENGTH} games, and it lands on the list for however many
+            were beaten. Fastest time first.
+          </p>
         </div>
         <Link
           href="/draft"
           className="bg-banner px-4 py-2 text-sm transition hover:bg-banner/90"
         >
-          Draft a run
+          Open the timer
         </Link>
       </header>
 
       <div
         role="tablist"
-        aria-label="Board"
-        className="mt-8 flex flex-wrap gap-6 border-b border-ink/10 text-sm"
+        aria-label="Games cleared"
+        className="mt-8 flex flex-wrap gap-x-5 gap-y-2 border-b border-ink/10 text-sm"
       >
-        {VIEWS.map((item) => (
+        {CLEARED_COUNTS.map((count) => (
           <button
-            key={item.id}
+            key={count}
             role="tab"
-            aria-selected={view === item.id}
-            onClick={() => setView(item.id)}
-            className={`-mb-px border-b-2 pb-3 transition ${
-              view === item.id
-                    ? "border-banner text-banner"
-                    : "border-transparent text-faint hover:text-ink"
+            aria-selected={cleared === count}
+            onClick={() => selectCleared(count)}
+            className={`-mb-px border-b-2 pb-3 font-mono tabular-nums transition ${
+              cleared === count
+                ? "border-banner text-banner"
+                : "border-transparent text-faint hover:text-ink"
             }`}
           >
-            {item.label}
+            {count}
           </button>
         ))}
       </div>
-
-      {view !== "seasons" && (
-        <div
-          role="tablist"
-          aria-label="Gauntlet mode"
-          className="mt-6 flex gap-6 border-b border-ink/10 text-sm"
-        >
-          {MODES.map((board) => (
-            <button
-              key={board.id}
-              role="tab"
-              aria-selected={runType === board.id}
-              onClick={() => setRunType(board.id)}
-              className={`-mb-px border-b-2 pb-3 transition ${
-                runType === board.id
-                    ? "border-banner text-banner"
-                    : "border-transparent text-faint hover:text-ink"
-              }`}
-            >
-              {board.label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {loadError && (
         <p className="py-6 text-sm text-red-400/90">{loadError}</p>
       )}
 
-      {view === "seasons" ? (
-        <HallOfFame loading={loading} seasons={seasons} />
-      ) : (
-        <BoardTable
-          loading={loading}
-          loadError={loadError}
-          entries={entries}
-          empty={
-            view === "survival"
-              ? `No ${runType} DNFs yet.`
-              : `No ${runType} Clears yet.`
-          }
-          slotsLabel={view === "survival" ? "Furthest" : "Slots"}
-          onInspect={setInspecting}
-        />
-      )}
+      <BoardTable
+        loading={loading}
+        loadError={loadError}
+        entries={entries}
+        empty={`No attempts have cleared ${gamesLabel} yet.`}
+        onInspect={setInspecting}
+      />
 
       {inspecting && (
         <InspectWheelModal
@@ -208,21 +154,19 @@ export default function LeaderboardPage() {
 }
 
 const BOARD_GRID =
-  "grid-cols-[2.5rem_1fr_5.5rem_3.5rem_3.5rem] sm:grid-cols-[3rem_1fr_7rem_6.5rem_4.5rem_8rem_4rem]";
+  "grid-cols-[2.5rem_1fr_5.5rem_3.5rem] sm:grid-cols-[3rem_1fr_7rem_6.5rem_4.5rem_8rem_4rem]";
 
 function BoardTable({
   loading,
   loadError,
   entries,
   empty,
-  slotsLabel,
   onInspect,
 }: {
   loading: boolean;
   loadError: string | null;
   entries: LeaderboardEntry[];
   empty: string;
-  slotsLabel: string;
   onInspect: (entry: LeaderboardEntry) => void;
 }) {
   return (
@@ -232,11 +176,11 @@ function BoardTable({
       >
         <span>#</span>
         <span>Player</span>
-        <span className="text-right">Score</span>
-        <span className="hidden text-right sm:block">Time</span>
-        <span className="text-center">{slotsLabel}</span>
+        <span className="text-right">Time</span>
+        <span className="hidden text-right sm:block">Score</span>
+        <span className="hidden text-center sm:block">Cleared</span>
         <span className="hidden text-right sm:block">Finished</span>
-        <span className="text-center">Wheel</span>
+        <span className="text-center">Lineup</span>
       </div>
 
       {loading && <p className="py-14 text-sm text-faint">Loading…</p>}
@@ -247,8 +191,11 @@ function BoardTable({
 
       <ol>
         {entries.map((entry, index) => {
+          const previous = index === 0 ? null : entries[index - 1];
           const gap =
-            index === 0 ? null : entries[index - 1].totalScore - entry.totalScore;
+            previous && previous.elapsedMs > 0 && entry.elapsedMs > 0
+              ? entry.elapsedMs - previous.elapsedMs
+              : null;
           return (
             <li key={entry.runId} className="feed-row">
               <div
@@ -259,7 +206,7 @@ function BoardTable({
                   className="font-mono tabular-nums text-gold"
                   title="Open the run"
                 >
-                  {entry.rank === 1 ? "🏆 1" : entry.rank}
+                  {entry.rank}
                 </Link>
                 <Link
                   href={`/u/${encodeURIComponent(entry.streamerName)}`}
@@ -284,19 +231,19 @@ function BoardTable({
                   href={`/run/${entry.runId}`}
                   className="text-right font-mono font-semibold tabular-nums text-gold"
                 >
-                  {formatScore(entry.totalScore)}
+                  {formatClock(entry.elapsedMs)}
                   {gap != null && gap > 0 && (
                     <span className="mt-0.5 block text-[11px] font-normal text-faint">
-                      {formatScore(gap)} behind
+                      +{formatClock(gap)}
                     </span>
                   )}
                 </Link>
                 <span className="hidden text-right font-mono text-sm tabular-nums text-muted sm:block">
-                  {formatClock(entry.elapsedMs)}
+                  {formatScore(entry.totalScore)}
                 </span>
                 <Link
                   href={`/run/${entry.runId}`}
-                  className="text-center font-mono text-sm tabular-nums text-muted"
+                  className="hidden text-center font-mono text-sm tabular-nums text-muted sm:block"
                 >
                   {entry.slotsCompleted}/{entry.totalSlots}
                 </Link>
@@ -363,8 +310,7 @@ function InspectWheelModal({
             {formatClock(entry.elapsedMs)}
           </span>
           <span className="text-sm text-faint">
-            {entry.runType} ·{" "}
-            {entry.slotsCompleted}/{entry.totalSlots}
+            {entry.slotsCompleted}/{entry.totalSlots} cleared
           </span>
           <button
             type="button"
@@ -436,53 +382,3 @@ function InspectWheelModal({
   );
 }
 
-function HallOfFame({
-  loading,
-  seasons,
-}: {
-  loading: boolean;
-  seasons: SeasonChampion[];
-}) {
-  return (
-    <div className="feed-list mt-5">
-      <div className="feed-head grid grid-cols-[7rem_1fr_1fr_1fr] gap-3 border-b border-gold/20 py-3.5 text-sm text-faint">
-        <span>Month</span>
-        <span>Sprint</span>
-        <span>Marathon</span>
-        <span>Endurance</span>
-      </div>
-      {loading && <p className="py-14 text-sm text-faint">Loading…</p>}
-      {!loading && seasons.length === 0 && (
-        <p className="py-14 text-sm text-faint">No monthly champions yet.</p>
-      )}
-      <ol>
-        {seasons.map((season) => (
-          <li key={season.season} className="feed-row">
-            <div className="grid grid-cols-[7rem_1fr_1fr_1fr] items-center gap-3 py-3.5 text-sm">
-              <span className="text-muted">{season.label}</span>
-              <ChampCell entry={entryFor(season, "Sprint")} />
-              <ChampCell entry={entryFor(season, "Marathon")} />
-              <ChampCell entry={entryFor(season, "Endurance")} />
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function entryFor(season: SeasonChampion, runType: RunType) {
-  return season.modes.find((m) => m.runType === runType)?.entry ?? null;
-}
-
-function ChampCell({ entry }: { entry: LeaderboardEntry | null }) {
-  if (!entry) return <span className="text-faint">—</span>;
-  return (
-    <Link href={`/u/${encodeURIComponent(entry.streamerName)}`} className="hover:text-gold">
-      <span className="text-ink">{entry.streamerName}</span>
-      <span className="ml-2 font-mono text-faint tabular-nums">
-        {formatScore(entry.totalScore)}
-      </span>
-    </Link>
-  );
-}

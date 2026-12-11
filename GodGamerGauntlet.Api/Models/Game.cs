@@ -29,8 +29,8 @@ public class Game
     public bool IsFeatured { get; set; } = false;
 
     /// <summary>
-    /// Catalog display order. All-time chart position, or 100 plus the active-chart
-    /// position for games that are not in the all-time hundred.
+    /// Catalog display order, lowest first. Built from both speedrun.com charts
+    /// so current activity and all-time standing have to agree.
     /// </summary>
     public int PopularityRank { get; set; } = 999999;
 

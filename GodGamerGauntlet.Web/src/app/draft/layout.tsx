@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Draft",
+  title: "Timer",
   description:
-    "Build a 3, 5, or 7 game speedrun lineup from the roster. Sign in only to start the clock.",
+    "Drag 10 games into the timer, then start, pause, and split.",
 };
 
 export default function DraftLayout({

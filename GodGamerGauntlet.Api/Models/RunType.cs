@@ -3,19 +3,19 @@ namespace GodGamerGauntlet.Api.Models;
 /// <summary>Gauntlet length. Stored as a string, like <see cref="RunStatus"/>.</summary>
 public enum RunType
 {
-    /// <summary>Legacy 10-game gauntlet. No longer offered at draft.</summary>
+    /// <summary>The live gauntlet: 10 full games. Lists are by games cleared, not by this name.</summary>
     Standard = 0,
 
-    /// <summary>Legacy 5-game variant. No longer offered at draft.</summary>
+    /// <summary>Legacy 5-game variant. No longer offered.</summary>
     Lite = 1,
 
-    /// <summary>Three full-game speedruns.</summary>
+    /// <summary>Legacy three-game length. No longer offered.</summary>
     Sprint = 2,
 
-    /// <summary>Five full-game speedruns.</summary>
+    /// <summary>Legacy five-game length. No longer offered.</summary>
     Marathon = 3,
 
-    /// <summary>Seven full-game speedruns.</summary>
+    /// <summary>Legacy seven-game length. No longer offered.</summary>
     Endurance = 4
 }
 
@@ -27,20 +27,19 @@ public static class RunTypes
     public const int MarathonSlotCount = 5;
     public const int EnduranceSlotCount = 7;
 
-    public const int MinLiveSlotCount = SprintSlotCount;
-    public const int MaxLiveSlotCount = EnduranceSlotCount;
+    public const int MinLiveSlotCount = StandardSlotCount;
+    public const int MaxLiveSlotCount = StandardSlotCount;
 
-    public static readonly RunType[] Live =
-        [RunType.Sprint, RunType.Marathon, RunType.Endurance];
+    public static readonly RunType[] Live = [RunType.Standard];
 
     public static readonly RunType[] Legacy =
-        [RunType.Standard, RunType.Lite];
+        [RunType.Sprint, RunType.Marathon, RunType.Endurance, RunType.Lite];
 
     public static bool IsLive(this RunType runType) =>
-        runType is RunType.Sprint or RunType.Marathon or RunType.Endurance;
+        runType == RunType.Standard;
 
     public static bool IsLegacy(this RunType runType) =>
-        runType is RunType.Standard or RunType.Lite;
+        runType != RunType.Standard;
 
     /// <summary>
     /// Single source of truth for how many games a run of this type holds.
@@ -55,11 +54,12 @@ public static class RunTypes
         _ => StandardSlotCount
     };
 
-    public static string DisplayName(this RunType runType) => runType.ToString();
+    public static string DisplayName(this RunType runType) =>
+        runType == RunType.Standard ? "10 games" : runType.ToString();
 
     /// <summary>
     /// Far enough that a DNF is a deep run: 70% of the lineup, or last-minus-one
-    /// on a Sprint so three games can still have a deep fail.
+    /// on a three-game legacy run.
     /// </summary>
     public static bool IsDeepProgress(this RunType runType, int slotsCompleted)
     {
@@ -69,15 +69,15 @@ public static class RunTypes
     }
 
     /// <summary>
-    /// Parses a client-supplied run type, defaulting to Marathon when omitted.
-    /// Rejects undefined values — plain Enum.TryParse would happily turn "99"
-    /// into an out-of-range RunType.
+    /// Parses a client-supplied run type, defaulting to the 10-game run when
+    /// omitted. Rejects undefined values — plain Enum.TryParse would happily
+    /// turn "99" into an out-of-range RunType.
     /// </summary>
     public static bool TryParse(string? value, out RunType runType)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            runType = RunType.Marathon;
+            runType = RunType.Standard;
             return true;
         }
 

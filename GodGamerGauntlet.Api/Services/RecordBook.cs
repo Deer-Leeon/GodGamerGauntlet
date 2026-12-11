@@ -123,6 +123,46 @@ public class RecordBook(AppDbContext context) : IRecordBook
             .ToList();
     }
 
+    public async Task<IReadOnlyList<LeaderboardEntryDto>> GetAttemptListAsync(
+        int gamesCleared,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (gamesCleared < 1 || gamesCleared > RunTypes.StandardSlotCount)
+            return [];
+
+        var rows = await LoadAttemptRowsAsync(cancellationToken);
+        var page = RankAttempts(rows.Where(row => row.SlotsCompleted == gamesCleared))
+            .Take(Math.Clamp(limit, 1, 200))
+            .ToList();
+        var wheels = await LoadWheelsAsync(page.Select(row => row.Id), cancellationToken);
+        return page
+            .Select(row => ToAttemptEntry(row, wheels.GetValueOrDefault(row.Id)))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<AttemptListDto>> GetAttemptListsAsync(
+        int perList,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await LoadAttemptRowsAsync(cancellationToken);
+        var cap = Math.Clamp(perList, 1, 50);
+        var lists = new List<AttemptListDto>();
+        for (var cleared = RunTypes.StandardSlotCount; cleared >= 1; cleared--)
+        {
+            var ranked = RankAttempts(rows.Where(row => row.SlotsCompleted == cleared)).ToList();
+            if (ranked.Count == 0) continue;
+            var page = ranked.Take(cap).ToList();
+            var wheels = await LoadWheelsAsync(page.Select(row => row.Id), cancellationToken);
+            lists.Add(new AttemptListDto(
+                cleared,
+                ranked.Count,
+                page.Select(row => ToAttemptEntry(row, wheels.GetValueOrDefault(row.Id))).ToList()));
+        }
+
+        return lists;
+    }
+
     public async Task<IReadOnlyList<SeasonChampionDto>> GetHallOfFameAsync(
         CancellationToken cancellationToken = default)
     {
@@ -172,6 +212,11 @@ public class RecordBook(AppDbContext context) : IRecordBook
         if (run is null || run.Status == RunStatus.Active)
         {
             return null;
+        }
+
+        if (run.RunType == RunType.Standard)
+        {
+            return await PlacementOnAttemptListAsync(run, cancellationToken);
         }
 
         var board = await LoadBoardAsync(run.RunType, cancellationToken);
@@ -383,6 +428,22 @@ public class RecordBook(AppDbContext context) : IRecordBook
         var enduranceRank = boards[RunType.Endurance].ToDictionary(p => p.UserId, p => p.Rank);
         var standardRank = boards[RunType.Standard].ToDictionary(p => p.UserId, p => p.Rank);
         var liteRank = boards[RunType.Lite].ToDictionary(p => p.UserId, p => p.Rank);
+        var userIds = users.Select(user => user.Id).ToList();
+        var progress = await context.Runs
+            .AsNoTracking()
+            .Where(r => userIds.Contains(r.UserId)
+                && r.RunType == RunType.Standard
+                && r.Status != RunStatus.Active
+                && r.Slots.Count == RunTypes.StandardSlotCount)
+            .Select(r => new
+            {
+                r.UserId,
+                Won = r.Slots.Count(s => s.Status == RunSlotStatus.Won),
+            })
+            .ToListAsync(cancellationToken);
+        var bestCleared = progress
+            .GroupBy(row => row.UserId)
+            .ToDictionary(group => group.Key, group => group.Max(row => row.Won));
 
         return users
             .Select(user => new PlayerCardDto(
@@ -396,9 +457,108 @@ public class RecordBook(AppDbContext context) : IRecordBook
                 enduranceRank.TryGetValue(user.Id, out var er) ? er : null,
                 standardRank.TryGetValue(user.Id, out var sr) ? sr : null,
                 liteRank.TryGetValue(user.Id, out var lr) ? lr : null,
-                user.LastRunAt))
+                user.LastRunAt,
+                bestCleared.TryGetValue(user.Id, out var best) && best > 0 ? best : null))
             .ToList();
     }
+
+    private async Task<RunPlacementDto> PlacementOnAttemptListAsync(
+        Run run,
+        CancellationToken cancellationToken)
+    {
+        var won = run.Slots.Count(s => s.Status == RunSlotStatus.Won);
+        var rows = await LoadAttemptRowsAsync(cancellationToken);
+        var list = RankAttempts(rows.Where(row => row.SlotsCompleted == won)).ToList();
+        var mine = list.FirstOrDefault(row => row.Id == run.Id);
+        var fastestOwn = list
+            .Where(row => row.UserId == run.UserId && row.ElapsedMs > 0)
+            .OrderBy(row => row.Rank)
+            .FirstOrDefault();
+        var rank = mine?.Rank;
+        return new RunPlacementDto(
+            won == 1 ? "1-game" : $"{won}-game",
+            mine is not null && fastestOwn is not null && fastestOwn.Id == run.Id,
+            rank,
+            list.Count,
+            rank,
+            0,
+            null,
+            fastestOwn?.Id,
+            fastestOwn?.Rank,
+            RunMoments.RecapTitle(
+                run.Status,
+                run.RunType,
+                won,
+                run.RunType.SlotCount(),
+                mine is not null && fastestOwn?.Id == run.Id,
+                rank,
+                rank),
+            null,
+            null,
+            null);
+    }
+
+    private async Task<List<AttemptRow>> LoadAttemptRowsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await context.Runs
+            .AsNoTracking()
+            .Where(r => r.RunType == RunType.Standard && r.Status != RunStatus.Active)
+            .Where(r => r.Slots.Count == RunTypes.StandardSlotCount)
+            .Select(r => new
+            {
+                r.Id,
+                r.UserId,
+                Username = r.User!.Username,
+                AvatarUrl = r.User!.AvatarUrl,
+                r.EndTime,
+                r.Status,
+                r.TimerElapsedMs,
+                Score = r.Slots
+                    .Where(s => s.Status == RunSlotStatus.Won)
+                    .Sum(s => (double?)s.Game!.BaseDifficulty) ?? 0,
+                SlotsCompleted = r.Slots.Count(s => s.Status == RunSlotStatus.Won),
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Where(row => row.SlotsCompleted is >= 1 and <= RunTypes.StandardSlotCount)
+            .Select(row => new AttemptRow(
+                row.Id,
+                row.UserId,
+                row.Username,
+                row.AvatarUrl,
+                row.EndTime,
+                row.Score,
+                row.SlotsCompleted,
+                row.TimerElapsedMs,
+                row.Status,
+                0))
+            .ToList();
+    }
+
+    private static IEnumerable<AttemptRow> RankAttempts(IEnumerable<AttemptRow> rows) =>
+        rows
+            .OrderBy(row => row.ElapsedMs > 0 ? row.ElapsedMs : long.MaxValue)
+            .ThenBy(row => row.EndTime ?? DateTime.MaxValue)
+            .Select((row, index) => row with { Rank = index + 1 });
+
+    private static LeaderboardEntryDto ToAttemptEntry(
+        AttemptRow row,
+        IReadOnlyList<ArenaSlotDto>? games = null) =>
+        new(
+            row.Id,
+            row.UserId,
+            row.Username,
+            row.AvatarUrl,
+            row.Score,
+            row.Status.ToString(),
+            nameof(RunType.Standard),
+            row.SlotsCompleted,
+            RunTypes.StandardSlotCount,
+            row.ElapsedMs,
+            row.EndTime,
+            row.Rank,
+            games ?? []);
 
     private async Task<IReadOnlyList<PersonalBest>> LoadBoardAsync(
         RunType runType,
@@ -688,6 +848,18 @@ public class RecordBook(AppDbContext context) : IRecordBook
         double Score,
         int SlotsCompleted,
         long ElapsedMs);
+
+    private sealed record AttemptRow(
+        Guid Id,
+        Guid UserId,
+        string Username,
+        string? AvatarUrl,
+        DateTime? EndTime,
+        double Score,
+        int SlotsCompleted,
+        long ElapsedMs,
+        RunStatus Status,
+        int Rank);
 
     private sealed record FinishedSlice(
         Guid Id,

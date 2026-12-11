@@ -102,7 +102,7 @@ export default function ControlBoard({
       <header className="flex shrink-0 items-baseline justify-between gap-2">
         <h1 className="text-sm font-medium text-ink">
           Control deck
-          {state.runType ? (
+          {state.runType && state.runType !== "Standard" ? (
             <span className="ml-2 font-normal text-gray-500">{state.runType}</span>
           ) : null}
         </h1>
