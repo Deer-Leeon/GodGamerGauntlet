@@ -132,11 +132,40 @@ public class CatalogTests : IClassFixture<CourtApiFactory>
             < GauntletRoster.PopularityRank(GauntletRoster.Games.Single(g => g.Title == "Google Snake")));
         Assert.Equal(GauntletRoster.BandLudwig, GauntletRoster.ListBand("Chess.com"));
         Assert.Equal(GauntletRoster.BandSimilar, GauntletRoster.ListBand("Stumble Guys"));
+        Assert.Equal(GauntletRoster.BandSimilar, GauntletRoster.ListBand("Tekken 8"));
+        Assert.Equal(GauntletRoster.BandSimilar, GauntletRoster.ListBand("Apex Legends"));
         Assert.Equal(GauntletRoster.BandCatalog, GauntletRoster.ListBand("Super Mario 64"));
+        Assert.Equal(GauntletRoster.BandCatalog, GauntletRoster.ListBand("Hill Climb Racing"));
+        Assert.Equal(GauntletRoster.BandCatalog, GauntletRoster.ListBand("Hypixel BedWars"));
+        Assert.Equal(
+            new[]
+            {
+                "Apex Legends",
+                "Brawlhalla",
+                "Call of Duty: Black Ops 6",
+                "Dota 2",
+                "Dragon Ball FighterZ",
+                "EA Sports FC 26",
+                "Mario Kart World",
+                "Marvel Rivals",
+                "Mortal Kombat 1",
+                "Multiversus",
+                "Nickelodeon All-Star Brawl 2",
+                "Smite",
+                "Stumble Guys",
+                "Super Smash Bros. Ultimate",
+                "Team Fortress 2",
+                "Tekken 8",
+            },
+            GauntletRoster.Games
+                .Where(g => GauntletRoster.ListBand(g.Title) == GauntletRoster.BandSimilar)
+                .Select(g => g.Title)
+                .OrderBy(t => t, StringComparer.Ordinal)
+                .ToArray());
         Assert.Equal(
             GauntletRoster.Games.Select(g => g.Title).OrderBy(t => t).ToList(),
             SrcFlagshipMap.Games.Select(g => g.Title).OrderBy(t => t).ToList());
-        Assert.Equal(167, titles.Count);
+        Assert.Equal(179, titles.Count);
         Assert.Contains(titles, t => t == "Celeste");
         Assert.Contains(titles, t => t == "Super Mario 64");
     }

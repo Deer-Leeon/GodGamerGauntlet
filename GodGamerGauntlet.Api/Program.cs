@@ -161,9 +161,9 @@ if (!string.IsNullOrWhiteSpace(importGames))
     return;
 }
 
-// New Ludwig games fill their boards once. A finished import is marked so
+// New roster games fill their boards once. A finished import is marked so
 // the next boot does not download them again. The catalog-wide import stays off.
-_ = FillNewLudwigBoardsAsync(app.Services, app.Logger);
+_ = FillNewRosterBoardsAsync(app.Services, app.Logger);
 
 // Behind Railway's proxy, TLS terminates upstream; trust X-Forwarded-* so the
 // app sees the original scheme and doesn't 307-redirect CORS preflights.
@@ -209,7 +209,7 @@ app.MapControllers();
 
 app.Run();
 
-static async Task FillNewLudwigBoardsAsync(IServiceProvider services, ILogger logger)
+static async Task FillNewRosterBoardsAsync(IServiceProvider services, ILogger logger)
 {
     const string doneNote = "Ludwig first import finished.";
     string[] abbreviations =
@@ -226,6 +226,18 @@ static async Task FillNewLudwigBoardsAsync(IServiceProvider services, ILogger lo
         "halo_infinite_category_extensions",
         "overwatch2026",
         "Fortnite_Battle_Royale",
+        "tekken8",
+        "mortalkombat1",
+        "dbfz",
+        "multiversus",
+        "nasb2",
+        "brawlhalla",
+        "EAFC26",
+        "apex_legends",
+        "dota_2",
+        "smite",
+        "tf2",
+        "BO6",
     ];
 
     try
@@ -281,7 +293,7 @@ static async Task FillNewLudwigBoardsAsync(IServiceProvider services, ILogger lo
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
-        logger.LogError(ex, "SRC first import for Ludwig's new games failed.");
+        logger.LogError(ex, "SRC first import for the new roster games failed.");
     }
 }
 

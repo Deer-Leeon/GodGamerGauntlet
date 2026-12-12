@@ -77,29 +77,27 @@ public static class GauntletRoster
     private static readonly HashSet<string> LudwigTitles = new(LudwigOrder, StringComparer.Ordinal);
 
     /// <summary>
-    /// Same kind of game as Ludwig's list, already in the catalog.
+    /// Matches you win against one player or another team.
     /// Sorted by chart score inside the band.
     /// </summary>
     private static readonly HashSet<string> SimilarTitles = new(StringComparer.Ordinal)
     {
-        "Seterra (Geoguessr Version)",
-        "Seterra (Old Version)",
         "Mario Kart World",
-        "F-Zero 99",
-        "Kirby Air Riders",
-        "Diddy Kong Racing",
-        "Superstar Racers",
-        "Hill Climb Racing",
-        "The Simpsons: Hit & Run",
-        "Super Smash Bros. Ultimate",
-        "Stumble Guys",
         "Marvel Rivals",
-        "Splatoon 2",
-        "Splatoon Raiders",
-        "Titanfall 2",
-        "Destiny 2",
-        "Warframe",
-        "ROBLOX: Arsenal",
+        "Stumble Guys",
+        "Super Smash Bros. Ultimate",
+        "Tekken 8",
+        "Mortal Kombat 1",
+        "Dragon Ball FighterZ",
+        "Multiversus",
+        "Nickelodeon All-Star Brawl 2",
+        "Brawlhalla",
+        "EA Sports FC 26",
+        "Apex Legends",
+        "Dota 2",
+        "Smite",
+        "Team Fortress 2",
+        "Call of Duty: Black Ops 6",
     };
 
     private static readonly IReadOnlyDictionary<string, int> Ranks = BuildRanks();

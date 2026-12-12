@@ -1502,6 +1502,114 @@
       "allTimeRank": null,
       "recentRank": null,
       "thumb": "https://www.speedrun.com/static/game/pdvgrlrd/cover?v=cea7c0d"
+    },
+    {
+      "title": "Tekken 8",
+      "abbreviation": "tekken8",
+      "srcGameId": "m1zynk06",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/m1zynk06/cover?v=aafe7e4"
+    },
+    {
+      "title": "Mortal Kombat 1",
+      "abbreviation": "mortalkombat1",
+      "srcGameId": "pd0nn4v1",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/pd0nn4v1/cover?v=019241e"
+    },
+    {
+      "title": "Dragon Ball FighterZ",
+      "abbreviation": "dbfz",
+      "srcGameId": "pd0wq901",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/pd0wq901/cover?v=e6dd9ca"
+    },
+    {
+      "title": "Multiversus",
+      "abbreviation": "multiversus",
+      "srcGameId": "j1lqkmj6",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/j1lqkmj6/cover?v=f42b45a"
+    },
+    {
+      "title": "Nickelodeon All-Star Brawl 2",
+      "abbreviation": "nasb2",
+      "srcGameId": "m1zy32x6",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/m1zy32x6/cover?v=337d29e"
+    },
+    {
+      "title": "Brawlhalla",
+      "abbreviation": "brawlhalla",
+      "srcGameId": "m1z73360",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/m1z73360/cover?v=2971620"
+    },
+    {
+      "title": "EA Sports FC 26",
+      "abbreviation": "EAFC26",
+      "srcGameId": "46wrkrn1",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/46wrkrn1/cover?v=d58b435"
+    },
+    {
+      "title": "Apex Legends",
+      "abbreviation": "apex_legends",
+      "srcGameId": "v1poy886",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/v1poy886/cover?v=99fb77f"
+    },
+    {
+      "title": "Dota 2",
+      "abbreviation": "dota_2",
+      "srcGameId": "j1nm8w6p",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/j1nm8w6p/cover?v=0268729"
+    },
+    {
+      "title": "Smite",
+      "abbreviation": "smite",
+      "srcGameId": "yd4vlpde",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/yd4vlpde/cover?v=c395f2e"
+    },
+    {
+      "title": "Team Fortress 2",
+      "abbreviation": "tf2",
+      "srcGameId": "v1ppq818",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/v1ppq818/cover?v=1d2ee94"
+    },
+    {
+      "title": "Call of Duty: Black Ops 6",
+      "abbreviation": "BO6",
+      "srcGameId": "o1y37k26",
+      "baseDifficulty": 65,
+      "allTimeRank": null,
+      "recentRank": null,
+      "thumb": "https://www.speedrun.com/static/game/o1y37k26/cover?v=64cc8f4"
     }
   ]
 }
