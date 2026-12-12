@@ -11,8 +11,13 @@
     "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/outfit": "^5.3.1",
+    "@fontsource/press-start-2p": "^5.3.1",
+    "@fontsource/russo-one": "^5.3.1",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-global-shortcut": "^2"
+    "@tauri-apps/plugin-global-shortcut": "^2",
+    "@tauri-apps/plugin-opener": "^2.7.3"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

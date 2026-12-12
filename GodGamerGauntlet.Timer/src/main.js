@@ -1,3 +1,8 @@
+import "@fontsource/outfit/400.css";
+import "@fontsource/outfit/500.css";
+import "@fontsource/russo-one/400.css";
+import "@fontsource/press-start-2p/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 import "./styles.css";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -5,9 +10,13 @@ import {
   register,
   unregisterAll,
 } from "@tauri-apps/plugin-global-shortcut";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 const PRODUCTION_API = "https://godgamergauntlet-production.up.railway.app";
 const LOCAL_API = "http://127.0.0.1:5000";
+const SITE = "https://www.godgamergauntlet.com";
+const ACCESSIBILITY_URL =
+  "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 const STALE_API_HOSTS = ["godgamergauntlet-api.up.railway.app"];
 const RESET_ARM_MS = 1500;
 const DISPATCH_DEDUP_MS = 80;
@@ -28,8 +37,8 @@ const DEFAULT_BINDS = {
   reset: "R",
 };
 const BIND_LABELS = {
-  toggle: "Start / Pause",
-  split: "Split",
+  toggle: "Play / Pause",
+  split: "Game beaten",
   undo: "Undo",
   reset: "Reset (twice)",
 };
@@ -198,6 +207,10 @@ const session = {
   alwaysOnTop: true,
   resetArmed: false,
   tick: 0,
+  screen: "clock",
+  booting: Boolean(
+    localStorage.getItem(KEYS.token) && localStorage.getItem(KEYS.username),
+  ),
 };
 
 saveBinds();
@@ -600,17 +613,23 @@ async function login(username, password) {
   session.username = auth.user?.username || username;
   localStorage.setItem(KEYS.token, session.token);
   localStorage.setItem(KEYS.username, session.username);
-  const profile = await ledger(
-    "GET",
-    `/api/users/by-username/${encodeURIComponent(session.username)}`,
-  );
-  if (profile?.live?.runId) {
-    await loadOverlay(profile.live.runId, "");
-    return;
+  try {
+    const profile = await ledger(
+      "GET",
+      `/api/users/by-username/${encodeURIComponent(session.username)}`,
+    );
+    if (profile?.live?.runId) {
+      await loadOverlay(profile.live.runId, "");
+      return;
+    }
+    session.overlay = null;
+    session.error = "";
+    render();
+  } catch (err) {
+    session.token = "";
+    localStorage.removeItem(KEYS.token);
+    throw err;
   }
-  session.error = "No live gauntlet. Initialize one on the site, or paste an overlay URL.";
-  session.overlay = null;
-  render();
 }
 
 async function connectKey(paste, runId, key) {
@@ -633,9 +652,46 @@ function disconnect() {
   session.token = "";
   session.error = "";
   session.capturing = null;
+  session.screen = "clock";
   localStorage.removeItem(KEYS.token);
   void unregisterAll();
   render();
+}
+
+function isMac() {
+  return /Mac/i.test(navigator.platform) || /Mac/i.test(navigator.userAgent);
+}
+
+function formatAttemptCode(code) {
+  const compact = String(code || "")
+    .replace(/[^0-9A-Za-z]/g, "")
+    .toUpperCase();
+  if (compact.length === 6) return `${compact.slice(0, 3)}-${compact.slice(3)}`;
+  return compact;
+}
+
+function clockStatus(status) {
+  if (status === "running") return "Running";
+  if (status === "paused") return "Paused";
+  if (status === "finished") return "Finished";
+  return "Ready";
+}
+
+async function openExternal(url) {
+  try {
+    await openUrl(url);
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
+function keyHint(action) {
+  return `<span class="key">${escapeHtml(formatBind(bindForAction(action)))}</span>`;
+}
+
+function coverArt(game) {
+  if (!game?.thumb) return "";
+  return `<img src="${escapeHtml(game.thumb)}" alt="" />`;
 }
 
 function escapeHtml(value) {
@@ -646,24 +702,50 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+function bindApiSelect() {
+  const api = document.getElementById("api");
+  if (!api) return null;
+  api.value = session.api === LOCAL_API ? LOCAL_API : PRODUCTION_API;
+  api.addEventListener("change", () => {
+    session.api = api.value;
+    localStorage.setItem(KEYS.api, session.api);
+  });
+  return api;
+}
+
+function renderConnecting() {
+  appEl.innerHTML = `
+    <div class="app">
+      <p class="eyebrow">GGG TIMER</p>
+      <h1>Connecting</h1>
+      <p class="hint">Signing you back in.</p>
+    </div>
+  `;
+}
+
+function renderEmpty() {
+  appEl.innerHTML = `
+    <div class="app">
+      <p class="eyebrow">MY RUN</p>
+      <h1>No run yet</h1>
+      <p class="hint">Start a 10-game run on the website, then come back here. This window will pick it up.</p>
+      <button class="btn btn-banner" type="button" data-site>Start a run on the website</button>
+      ${session.error ? `<p class="error">${escapeHtml(session.error)}</p>` : ""}
+      <button class="text-btn" type="button" data-disconnect>Sign out</button>
+    </div>
+  `;
+  appEl.querySelector("[data-site]").addEventListener("click", () => {
+    void openExternal(`${SITE}/draft`);
+  });
+  appEl.querySelector("[data-disconnect]").addEventListener("click", () => disconnect());
+}
+
 function renderConnect() {
   appEl.innerHTML = `
     <div class="app">
-      <div class="brand">
-        <h1>GGG Timer</h1>
-        <span class="muted">Local clock · site ledger</span>
-      </div>
-      <p class="hint">
-        Global hotkeys work while the game is fullscreen. OBS: Window Capture
-        this window — not a Browser Source.
-      </p>
-      <label>
-        API
-        <select id="api">
-          <option value="${PRODUCTION_API}">Production</option>
-          <option value="${LOCAL_API}">Local (127.0.0.1:5000)</option>
-        </select>
-      </label>
+      <p class="eyebrow">SIGN IN</p>
+      <h1>GGG Timer</h1>
+      <p class="hint">Sign in with the same account as the website.</p>
       <form id="login-form">
         <label>
           Username or email
@@ -673,37 +755,39 @@ function renderConnect() {
           Password
           <input id="password" type="password" autocomplete="current-password" />
         </label>
-        <div class="row" style="margin-top:8px">
-          <button class="btn btn-gold" type="submit">Sign in</button>
-        </div>
-      </form>
-      <p class="muted">Or paste the OBS overlay URL (includes ?key=).</p>
-      <form id="key-form">
-        <label>
-          Overlay URL or run id
-          <input id="paste" placeholder="https://godgamergauntlet.com/overlay/…?key=" />
-        </label>
-        <label>
-          Overlay key (if you pasted only the run id)
-          <input id="key" />
-        </label>
-        <div class="row" style="margin-top:8px">
-          <button class="btn" type="submit">Connect with key</button>
-        </div>
+        <button class="btn btn-banner" type="submit">Sign in</button>
       </form>
       ${session.error ? `<p class="error">${escapeHtml(session.error)}</p>` : ""}
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <label>
+          API
+          <select id="api">
+            <option value="${PRODUCTION_API}">Production</option>
+            <option value="${LOCAL_API}">Local (127.0.0.1:5000)</option>
+          </select>
+        </label>
+        <form id="key-form">
+          <label>
+            Overlay URL or run id
+            <input id="paste" placeholder="https://www.godgamergauntlet.com/overlay/…?key=" />
+          </label>
+          <label>
+            Overlay key, if you pasted only the run id
+            <input id="key" />
+          </label>
+          <button class="btn" type="submit">Connect with key</button>
+        </form>
+      </details>
     </div>
   `;
-  const api = document.getElementById("api");
-  api.value = session.api === LOCAL_API ? LOCAL_API : PRODUCTION_API;
-  api.addEventListener("change", () => {
-    session.api = api.value;
-    localStorage.setItem(KEYS.api, session.api);
-  });
+  const api = bindApiSelect();
   document.getElementById("login-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    session.api = api.value;
-    localStorage.setItem(KEYS.api, session.api);
+    if (api) {
+      session.api = api.value;
+      localStorage.setItem(KEYS.api, session.api);
+    }
     session.error = "";
     try {
       await login(
@@ -717,8 +801,10 @@ function renderConnect() {
   });
   document.getElementById("key-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    session.api = api.value;
-    localStorage.setItem(KEYS.api, session.api);
+    if (api) {
+      session.api = api.value;
+      localStorage.setItem(KEYS.api, session.api);
+    }
     session.error = "";
     try {
       await connectKey(
@@ -733,63 +819,109 @@ function renderConnect() {
   });
 }
 
-function renderRun(preserveClock = false) {
+function renderClock(preserveClock = false) {
   const state = session.overlay;
   const games = state.games ?? [];
-  const current = games[state.currentSlotIndex];
+  const index = state.currentSlotIndex ?? 0;
+  const current = games[index];
+  const upcoming = games.slice(index + 1, index + 3);
+  const ended = current?.status === "Lost" || state.runStatus === "Failed";
+  const running = state.timerStatus === "running";
   const heldClock =
-    preserveClock && state.timerStatus === "running"
-      ? document.querySelector("[data-clock]")
-      : null;
+    preserveClock && running ? document.querySelector("[data-clock]") : null;
   if (heldClock) heldClock.remove();
   const [main, frac] = formatSpeedrunTime(
     displayedElapsed(state, session.syncedAt, lastFrameNow),
   ).split(".");
-  const slotLabel = `${Math.min((state.currentSlotIndex ?? 0) + 1, games.length)}/${games.length}`;
+  const slotNumber = Math.min(index + 1, Math.max(games.length, 1));
+  const code = formatAttemptCode(state.attemptCode);
   appEl.innerHTML = `
     <div class="app">
-      <div class="brand">
-        <h1>GGG Timer</h1>
-        <span class="muted">${escapeHtml(state.runType)} · ${escapeHtml(state.streamerName)}</span>
+      <div class="clock-row">
+        <div>
+          <p class="eyebrow">LIVE</p>
+          <div data-clock class="clock ${state.timerStatus === "paused" ? "paused" : ""}">
+            <span>${main}</span><span class="centis">.${frac}</span>
+          </div>
+        </div>
+        <div class="status">
+          <p>Game ${slotNumber} of ${games.length || slotNumber}</p>
+          <p class="hint">${escapeHtml(clockStatus(state.timerStatus))}</p>
+          ${code ? `<p class="attempt">${escapeHtml(code)}</p>` : ""}
+        </div>
       </div>
-      <div class="meta">
-        <span>${escapeHtml(state.attemptCode || "—")}</span>
-        <span>${escapeHtml(state.runStatus)} · ${slotLabel}</span>
-      </div>
-      <div data-clock class="clock ${state.timerStatus === "paused" ? "paused" : ""}">
-        <span>${main}</span><span class="centis">.${frac}</span>
-      </div>
-      <p class="slot now">
-        <span class="n">NOW</span>
-        <span class="title">${escapeHtml(current?.title || "—")}</span>
-      </p>
-      <div>
-        ${games
-          .map((game, index) => {
-            const cls = game.completed ? "done" : index === state.currentSlotIndex ? "now" : "";
-            const split =
-              game.splitTimeMs != null ? formatSpeedrunTime(game.splitTimeMs) : "—";
-            return `<div class="slot ${cls}"><span class="n">${index + 1}</span><span class="title">${escapeHtml(game.title)}</span><span class="split">${split}</span></div>`;
-          })
-          .join("")}
-      </div>
+      <article class="now-card ${ended ? "ended" : ""}">
+        <div class="art">
+          ${coverArt(current)}
+          <span class="badge">${ended ? "Ended" : "Now"}</span>
+        </div>
+        <p class="name">${escapeHtml(current?.title || "Waiting for the lineup")}</p>
+      </article>
       <div class="keys">
-        <button class="btn btn-gold" data-act="toggle">${state.timerStatus === "running" ? "Pause" : "Start"} <span class="hint">${escapeHtml(formatBind(bindForAction("toggle")))}</span></button>
-        <button class="btn" data-act="split">Split <span class="hint">${escapeHtml(formatBind(bindForAction("split")))}</span></button>
-        <button class="btn" data-act="undo">Undo <span class="hint">${escapeHtml(formatBind(bindForAction("undo")))}</span></button>
-        <button class="btn ${session.resetArmed ? "armed" : ""}" data-reset>Reset <span class="hint">${escapeHtml(formatBind(bindForAction("reset")))}×2</span></button>
+        <button class="btn wide ${running ? "btn-strong" : "btn-banner"}" data-act="toggle" type="button">
+          ${running ? "Pause" : "Play"}${keyHint("toggle")}
+        </button>
+        <button class="btn btn-strong wide" data-act="split" type="button">
+          Game beaten — next${keyHint("split")}
+        </button>
+        <button class="btn" data-act="undo" type="button">Undo${keyHint("undo")}</button>
+        <button class="btn ${session.resetArmed ? "armed" : ""}" data-reset type="button">
+          ${session.resetArmed ? "Reset again" : "Reset"}${keyHint("reset")}
+        </button>
       </div>
-      <button class="btn ${session.hotkeys ? "" : "armed"}" data-hotkeys type="button">
-        ${session.hotkeys ? "Pause hotkeys — keys go to the game" : "Resume hotkeys"}
-      </button>
       ${
         session.hotkeys
           ? ""
-          : `<p class="hint">Global hotkeys are paused. The game keeps Space/Enter. This window still accepts the binds below.</p>`
+          : `<p class="hint">The game has Space and Enter.</p>`
       }
+      ${
+        upcoming.length
+          ? `<div class="queue">${upcoming
+              .map(
+                (game, offset) => `<div class="next-row">
+                  <span class="tag">${offset === 0 ? "Next" : "Then"}</span>
+                  <div class="mini">${coverArt(game)}</div>
+                  <p>${escapeHtml(game.title)}</p>
+                </div>`,
+              )
+              .join("")}</div>`
+          : ""
+      }
+      ${session.error ? `<p class="error">${escapeHtml(session.error)}</p>` : ""}
+      <button class="text-btn" type="button" data-setup>Hotkeys</button>
+    </div>
+  `;
+  if (heldClock) {
+    const slot = appEl.querySelector("[data-clock]");
+    if (slot) slot.replaceWith(heldClock);
+  }
+  appEl.querySelectorAll("[data-act]").forEach((button) => {
+    button.addEventListener("click", () => void act(button.dataset.act));
+  });
+  appEl.querySelector("[data-reset]").addEventListener("click", () => requestReset());
+  appEl.querySelector("[data-setup]").addEventListener("click", () => {
+    session.screen = "setup";
+    render();
+  });
+}
+
+function renderSetup() {
+  appEl.innerHTML = `
+    <div class="app">
+      <button class="text-btn" type="button" data-back>Back</button>
+      <p class="eyebrow">SETUP</p>
+      <h1>Hotkeys</h1>
+      <button class="btn ${session.hotkeys ? "btn-banner" : ""}" type="button" data-hotkeys>
+        ${session.hotkeys ? "Hotkeys on" : "Hotkeys off"}
+      </button>
+      <p class="hint">${
+        session.hotkeys
+          ? "Space and Enter reach this timer while a game is fullscreen."
+          : "The game keeps Space and Enter. This window still accepts the keys below."
+      }</p>
       <div class="binds">
         <div class="binds-head">
-          <span>Reassign shortcuts</span>
+          <span>Shortcuts</span>
           <button type="button" class="btn btn-tiny" data-defaults>Defaults</button>
         </div>
         ${BIND_ACTIONS.map((action) => {
@@ -806,20 +938,24 @@ function renderRun(preserveClock = false) {
       ${session.bindError ? `<p class="error">${escapeHtml(session.bindError)}</p>` : ""}
       <label class="check">
         <input id="aot" type="checkbox" ${session.alwaysOnTop ? "checked" : ""} />
-        Always on top (Window Capture this window)
+        Always on top
       </label>
+      ${
+        isMac()
+          ? `<p class="hint">In System Settings, Privacy &amp; Security, Accessibility, turn on GGG Timer. Without that, the keys only work while this window is focused.</p>
+             <button class="btn" type="button" data-access>Open Accessibility settings</button>`
+          : ""
+      }
+      <button class="btn" type="button" data-site>Open this run on the website</button>
       ${session.error ? `<p class="error">${escapeHtml(session.error)}</p>` : ""}
-      <button class="btn" data-disconnect>Disconnect</button>
+      <button class="text-btn" type="button" data-disconnect>Sign out</button>
     </div>
   `;
-  if (heldClock) {
-    const slot = appEl.querySelector("[data-clock]");
-    if (slot) slot.replaceWith(heldClock);
-  }
-  appEl.querySelectorAll("[data-act]").forEach((button) => {
-    button.addEventListener("click", () => void act(button.dataset.act));
+  appEl.querySelector("[data-back]").addEventListener("click", () => {
+    session.capturing = null;
+    session.screen = "clock";
+    render({ preserveClock: true });
   });
-  appEl.querySelector("[data-reset]").addEventListener("click", () => requestReset());
   appEl.querySelector("[data-hotkeys]").addEventListener("click", () => {
     void setHotkeysEnabled(!session.hotkeys);
   });
@@ -839,19 +975,62 @@ function renderRun(preserveClock = false) {
   document.getElementById("aot").addEventListener("change", (event) => {
     void setAlwaysOnTop(event.target.checked);
   });
-  appEl.querySelector("[data-disconnect]").addEventListener("click", () => disconnect());
-  if (session.capturing) {
-    document.activeElement?.blur();
+  const access = appEl.querySelector("[data-access]");
+  if (access) {
+    access.addEventListener("click", () => {
+      void openExternal(ACCESSIBILITY_URL);
+    });
   }
+  appEl.querySelector("[data-site]").addEventListener("click", () => {
+    void openExternal(`${SITE}/run/${session.runId}`);
+  });
+  appEl.querySelector("[data-disconnect]").addEventListener("click", () => disconnect());
+  if (session.capturing) document.activeElement?.blur();
 }
 
 function render(options = {}) {
-  if (session.overlay) renderRun(Boolean(options.preserveClock));
-  else renderConnect();
+  if (session.booting) {
+    renderConnecting();
+    return;
+  }
+  if (session.overlay && session.screen === "setup") {
+    renderSetup();
+    return;
+  }
+  if (session.overlay) {
+    renderClock(Boolean(options.preserveClock));
+    return;
+  }
+  if (session.token) {
+    renderEmpty();
+    return;
+  }
+  renderConnect();
+}
+
+async function resume() {
+  if (!session.booting) return;
+  try {
+    const profile = await ledger(
+      "GET",
+      `/api/users/by-username/${encodeURIComponent(session.username)}`,
+    );
+    session.booting = false;
+    if (profile?.live?.runId) {
+      await loadOverlay(profile.live.runId, "");
+      return;
+    }
+    render();
+  } catch (err) {
+    session.booting = false;
+    session.error = formatError(err);
+    render();
+  }
 }
 
 render();
 void setAlwaysOnTop(true);
+void resume();
 
 document.addEventListener(
   "keydown",

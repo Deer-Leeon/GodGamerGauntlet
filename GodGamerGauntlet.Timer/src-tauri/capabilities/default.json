@@ -9,6 +9,15 @@
     "global-shortcut:allow-register",
     "global-shortcut:allow-register-all",
     "global-shortcut:allow-unregister",
-    "global-shortcut:allow-unregister-all"
+    "global-shortcut:allow-unregister-all",
+    "opener:allow-default-urls",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://www.godgamergauntlet.com/**" },
+        { "url": "https://godgamergauntlet.com/**" },
+        { "url": "x-apple.systempreferences:*" }
+      ]
+    }
   ]
 }
