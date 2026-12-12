@@ -44,9 +44,9 @@ export default function HowItWorksPage() {
           </p>
           <h2 className="mt-2">Drop the games into the timer</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Search the catalog and drag a game onto a split. Drag a split onto
-            another split to swap them. Add still works if you would rather
-            click. The lineup is saved in this browser until you start.
+            Drag a game onto a number, or click a game to fill the next open
+            spot. Drag a number onto another number to swap them. The lineup
+            is saved in this browser until you start.
           </p>
         </li>
 

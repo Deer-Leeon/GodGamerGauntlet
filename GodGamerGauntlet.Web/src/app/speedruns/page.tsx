@@ -53,7 +53,7 @@ function HomeHero({
     <>
       <HomeWelcome />
       {user && live && (
-        <section className="mt-8 flex flex-wrap items-center justify-between gap-4 border-2 border-ink/15 bg-white px-6 py-5">
+        <section className="mt-4 flex flex-wrap items-center justify-between gap-4 border-2 border-ink/15 bg-white px-6 py-5">
           <div className="min-w-0">
             <p className="font-pixel text-[10px] leading-5 text-banner">
               CONTINUE
@@ -86,7 +86,7 @@ function HomeHero({
         </section>
       )}
       {user && !live && (
-        <section className="mt-8 flex flex-wrap items-center justify-between gap-4 border-2 border-ink/15 bg-white px-6 py-5">
+        <section className="mt-4 flex flex-wrap items-center justify-between gap-4 border-2 border-ink/15 bg-white px-6 py-5">
           <div>
             <p className="font-pixel text-[10px] leading-5 text-banner">
               PLAYER READY
@@ -411,10 +411,10 @@ export default function FeedPage() {
   }
 
   return (
-    <main className="feed-page site-content flex-1 px-5 py-8 sm:px-7">
+    <main className="feed-page site-content flex-1 px-5 pt-6 pb-8 sm:px-7">
       <HomeHero user={user} live={liveRun ?? null} />
 
-      <section className="mt-8" aria-labelledby="home-roster-heading">
+      <section className="mt-6" aria-labelledby="home-roster-heading">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="home-roster-heading" className="text-ink">
             The games

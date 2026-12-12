@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,15 +11,8 @@ import {
   type Game,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatSpeedrunTime } from "@/components/SpeedrunTimer";
-import {
-  PAGE_SIZE,
-  highlightTitle,
-  pageWindow,
-  parseQuery,
-  searchGames,
-  type CatalogSort,
-} from "@/lib/catalogSearch";
+import { pinControlRun, usePinnedControlRunId } from "@/lib/controlSession";
+import { ROSTER_BANDS } from "@/components/RosterGrid";
 import {
   clearDraftLineup,
   loadDraftLineup,
@@ -27,19 +20,13 @@ import {
   saveDraftLineup,
 } from "@/lib/draftLineup";
 
-function formatScore(value: number): string {
-  return value.toLocaleString("en-US", {
-    maximumFractionDigits: 0,
-  });
-}
-
-function GameThumb({ game }: { game: Game }) {
+function Cover({ game }: { game: Game }) {
   const [broken, setBroken] = useState(false);
   if (!game.thumb || broken) {
     return (
       <span
         aria-hidden
-        className="flex h-12 w-16 shrink-0 items-center justify-center bg-black/5 text-lg font-semibold text-faint"
+        className="absolute inset-0 flex items-center justify-center bg-[#f2f2f2] font-pixel text-[8px] leading-3 text-muted"
       >
         {game.title.charAt(0)}
       </span>
@@ -49,11 +36,11 @@ function GameThumb({ game }: { game: Game }) {
     <Image
       src={game.thumb}
       alt=""
-      width={64}
-      height={48}
+      fill
       unoptimized
+      sizes="(min-width: 1024px) 12vw, 30vw"
       onError={() => setBroken(true)}
-      className="h-12 w-16 shrink-0 object-cover"
+      className="object-cover object-center"
     />
   );
 }
@@ -116,6 +103,9 @@ function readDrag(raw: string): DragPayload | null {
 export default function DraftRoomPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
+  const liveRunId = usePinnedControlRunId();
+  const [liveReady, setLiveReady] = useState(false);
+  useEffect(() => setLiveReady(true), []);
   const [games, setGames] = useState<Game[]>([]);
   const slotCount = GAUNTLET_LENGTH;
   const [slots, setSlots] = useState<(Game | null)[]>(() =>
@@ -127,12 +117,10 @@ export default function DraftRoomPage() {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const dragRef = useRef<DragPayload | null>(null);
+  const didDrag = useRef(false);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<CatalogSort>("featured");
-  const [page, setPage] = useState(1);
   const [lineupReady, setLineupReady] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const catalogRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -165,16 +153,19 @@ export default function DraftRoomPage() {
     saveDraftLineup(slots);
   }, [lineupReady, slots]);
 
-  const draftedIds = useMemo(
-    () => new Set(slots.filter((g): g is Game => g !== null).map((g) => g.id)),
-    [slots],
-  );
+  const slotByGameId = useMemo(() => {
+    const map = new Map<string, number>();
+    slots.forEach((game, index) => {
+      if (game) map.set(game.id, index + 1);
+    });
+    return map;
+  }, [slots]);
 
-  const filledCount = draftedIds.size;
-  const boardFull = slots.every((slot) => slot !== null);
+  const filledCount = slotByGameId.size;
+  const boardFull = filledCount === slotCount;
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const typingInField =
         target?.tagName === "INPUT" ||
@@ -199,38 +190,26 @@ export default function DraftRoomPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const rankedGames = useMemo(
-    () => searchGames(games, query, sort),
-    [games, query, sort],
-  );
-  const pageCount = Math.max(1, Math.ceil(rankedGames.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pagedGames = rankedGames.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
-  const highlightTokens = useMemo(() => parseQuery(query).titleTokens, [query]);
+  const visibleGames = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return games;
+    return games.filter((game) => game.title.toLowerCase().includes(needle));
+  }, [games, query]);
 
-  function updateQuery(value: string) {
-    setQuery(value);
-    setPage(1);
-    setSort((current) =>
-      value.trim() && current === "featured" ? "relevance" : current,
-    );
-  }
-
-  const totalProjectedScore = useMemo(
+  const bands = useMemo(
     () =>
-      slots.reduce((sum, game) => sum + (game ? game.baseDifficulty : 0), 0),
-    [slots],
-  );
-  const spicyCount = useMemo(
-    () => slots.filter((game) => game && game.baseDifficulty >= 80).length,
-    [slots],
+      ROSTER_BANDS.map((band) => ({
+        ...band,
+        games: visibleGames.filter(
+          (game) => (game.listBand ?? "catalog") === band.id,
+        ),
+      })).filter((band) => band.games.length > 0),
+    [visibleGames],
   );
 
   function addGame(game: Game) {
     setSlots((current) => {
+      if (current.some((slot) => slot?.id === game.id)) return current;
       const firstEmpty = current.indexOf(null);
       if (firstEmpty === -1) return current;
       const next = [...current];
@@ -247,16 +226,6 @@ export default function DraftRoomPage() {
     });
   }
 
-  function moveSlot(index: number, direction: -1 | 1) {
-    setSlots((current) => {
-      const target = index + direction;
-      if (target < 0 || target >= current.length) return current;
-      const next = [...current];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }
-
   async function launchGauntlet() {
     if (!boardFull || !user) return;
     setLaunching(true);
@@ -265,7 +234,8 @@ export default function DraftRoomPage() {
       const gameIds = slots.map((game) => game!.id);
       const run = await initializeRun(gameIds);
       clearDraftLineup();
-      router.push(`/control/${run.id}`);
+      pinControlRun(run.id);
+      router.push(`/run/${run.id}`);
     } catch (error: unknown) {
       setLaunchError(
         error instanceof Error ? error.message : "Failed to initialize run.",
@@ -275,12 +245,21 @@ export default function DraftRoomPage() {
     }
   }
 
+  function endDrag() {
+    dragRef.current = null;
+    setOverIndex(null);
+    window.setTimeout(() => {
+      didDrag.current = false;
+    }, 0);
+  }
+
   function beginDrag(event: DragEvent, payload: DragPayload) {
     const target = event.target as HTMLElement;
     if (target.closest("button, a")) {
       event.preventDefault();
       return;
     }
+    didDrag.current = true;
     dragRef.current = payload;
     const token =
       payload.kind === "game" ? `game:${payload.id}` : `slot:${payload.index}`;
@@ -315,32 +294,68 @@ export default function DraftRoomPage() {
     setSlots((current) => placeGame(current, game, index));
   }
 
+  function pickGame(game: Game) {
+    if (didDrag.current) {
+      didDrag.current = false;
+      return;
+    }
+    if (slotByGameId.has(game.id) || boardFull) return;
+    addGame(game);
+  }
+
+  function onTileKey(event: KeyboardEvent, game: Game) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    pickGame(game);
+  }
+
+  const startLabel = launching
+    ? "Starting…"
+    : boardFull
+      ? user
+        ? "Start timer"
+        : "Sign in to start"
+      : `Drop ${slotCount - filledCount} more`;
+
   return (
-    <main className="site-content flex-1 px-5 py-8 sm:px-7">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-ink/15 pb-6">
+    <main className="site-content flex-1 px-5 pb-8 pt-6 sm:px-7">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
-          <p className="font-pixel text-[10px] leading-6 text-banner">
-            THE TIMER
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold">Timer</h1>
-          <div className="mt-3 h-1.5 w-20 bg-banner" />
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Drag {slotCount} games into the splits, in the order you will play
-            them. Sign in only when you start the clock.
-          </p>
+          <p className="font-pixel text-[10px] leading-5 text-banner">MY RUN</p>
+          <h1 className="home-lead mt-1">My Run</h1>
+          <p className="mt-1.5 text-sm text-muted">Drag a game onto a number.</p>
+          {liveReady && liveRunId && (
+            <p className="mt-1.5 text-sm">
+              <Link href={`/run/${liveRunId}`} className="text-banner hover:underline">
+                Back to the live run
+              </Link>
+            </p>
+          )}
         </div>
-        <div className="text-right">
-          <p className="text-sm text-faint">Splits</p>
-          <p className="font-mono text-2xl tabular-nums text-gold">
+        <div className="flex items-center gap-3">
+          <p className="font-mono text-sm tabular-nums text-faint">
             {filledCount}/{slotCount}
           </p>
-          <p className="mt-1 font-mono text-sm tabular-nums text-faint">
-            {formatScore(totalProjectedScore)} if cleared
-          </p>
-          {spicyCount >= 2 && (
-            <p className="mt-1 text-sm text-red-400/80">
-              Spicy — {spicyCount} games at 80+
-            </p>
+          {!authLoading && boardFull && !user ? (
+            <Link
+              href="/login?next=/draft"
+              className="bg-banner px-4 py-2 text-sm text-white hover:bg-banner/90"
+            >
+              Sign in to start
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={launchGauntlet}
+              disabled={!boardFull || launching || !user}
+              className={`px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
+                boardFull && user
+                  ? "bg-banner text-white hover:bg-banner/90"
+                  : "border border-ink/15 text-muted"
+              }`}
+            >
+              {startLabel}
+            </button>
           )}
         </div>
       </header>
@@ -351,411 +366,183 @@ export default function DraftRoomPage() {
         </p>
       )}
 
-      {!authLoading && !user && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-2 border-ink/15 px-5 py-4">
-          <p className="text-sm leading-relaxed text-muted">
-            Building the splits is free. An account is only needed to start
-            the clock. The run is posted under your name.
-          </p>
-          <Link
-            href="/login?next=/draft"
-            className="bg-banner px-4 py-2 text-sm transition hover:bg-banner/90"
+      <div className="sticky top-14 z-30 mt-5 border-b border-ink/10 bg-white pb-4 pt-3">
+        <ol
+          aria-label="Splits"
+          className="grid grid-cols-5 gap-2 sm:grid-cols-10"
+        >
+          {slots.map((game, index) => {
+            const position = index + 1;
+            const armed = overIndex === index;
+            return (
+              <li
+                key={position}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect =
+                    dragRef.current?.kind === "slot" ? "move" : "copy";
+                  setOverIndex(index);
+                }}
+                onDragLeave={(event) => {
+                  const next = event.relatedTarget;
+                  if (next instanceof Node && event.currentTarget.contains(next)) {
+                    return;
+                  }
+                  setOverIndex((current) => (current === index ? null : current));
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const fromEvent = readDrag(event.dataTransfer.getData("text/plain"));
+                  if (fromEvent && !dragRef.current) dragRef.current = fromEvent;
+                  dropOn(index);
+                }}
+                draggable={game !== null}
+                onDragStart={(event) => {
+                  if (!game) return;
+                  beginDrag(event, { kind: "slot", index });
+                }}
+                onDragEnd={endDrag}
+                className={`flex min-w-0 flex-col overflow-hidden border-2 bg-white ${
+                  armed ? "border-banner" : "border-ink/15"
+                } ${game ? "cursor-grab active:cursor-grabbing" : ""}`}
+              >
+                <span className="relative block aspect-[2/1] overflow-hidden bg-[#f2f2f2]">
+                  {game ? (
+                    <Cover game={game} />
+                  ) : (
+                    <span className="flex h-full items-center justify-center font-mono text-sm tabular-nums text-faint/80">
+                      {position}
+                    </span>
+                  )}
+                  {game && (
+                    <>
+                      <span className="absolute left-1 top-1 bg-white/95 px-1 font-mono text-[10px] tabular-nums leading-4 text-ink">
+                        {position}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeSlot(index)}
+                        aria-label={`Remove ${game.title}`}
+                        className="absolute right-1 top-1 bg-white/95 px-1.5 text-[12px] leading-4 text-faint hover:text-ink"
+                      >
+                        ×
+                      </button>
+                    </>
+                  )}
+                </span>
+                <span className="block truncate border-t-2 border-ink/15 px-1.5 py-1.5 text-[12px] font-medium leading-tight text-ink">
+                  {game ? (
+                    game.title
+                  ) : (
+                    <span className="font-normal text-faint">Drop</span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        {launchError && (
+          <p className="mt-2 text-sm text-red-400/90">{launchError}</p>
+        )}
+      </div>
+
+      <label className="sr-only" htmlFor="catalog-search">
+        Search games
+      </label>
+      <div className="mt-5 flex items-center border border-ink/15">
+        <input
+          ref={searchRef}
+          id="catalog-search"
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search games"
+          autoComplete="off"
+          spellCheck={false}
+          className="w-full bg-transparent px-3 py-2.5 text-sm text-ink placeholder:text-faint"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="px-3 py-2 text-sm text-faint hover:text-ink"
           >
-            Sign in
-          </Link>
-        </div>
+            Clear
+          </button>
+        ) : null}
+      </div>
+
+      {loading && (
+        <p className="mt-6 text-sm text-faint">Loading the roster…</p>
       )}
-      {user && (
-        <p className="mt-5 text-sm text-faint">
-          Building as <span className="text-ink">{user.username}</span>
+      {!loading && games.length === 0 && (
+        <p className="mt-6 text-sm text-faint">
+          Catalog is empty. The gauntlet roster seeds on API startup.
+        </p>
+      )}
+      {!loading && games.length > 0 && bands.length === 0 && (
+        <p className="mt-6 text-sm text-faint">
+          No games match <span className="text-ink">{query}</span>.
         </p>
       )}
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <section ref={catalogRef}>
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-medium text-ink">Games</h2>
-              <p className="mt-1.5 text-sm text-faint" aria-live="polite">
-                {loading
-                  ? "Loading roster…"
-                  : rankedGames.length === games.length
-                    ? `${games.length.toLocaleString()} games`
-                    : `${rankedGames.length.toLocaleString()} of ${games.length.toLocaleString()} games`}
-                {!loading && pageCount > 1
-                  ? ` · page ${currentPage} of ${pageCount}`
-                  : null}
-              </p>
-            </div>
-          </div>
-
-          <div className="mb-4 space-y-3">
-            <label className="sr-only" htmlFor="catalog-search">
-              Search games
-            </label>
-            <div className="field group relative flex items-center">
-              <span aria-hidden className="pl-4 text-faint">
-                ⌕
-              </span>
-              <input
-                ref={searchRef}
-                id="catalog-search"
-                type="text"
-                value={query}
-                onChange={(event) => updateQuery(event.target.value)}
-                placeholder="Search games"
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full bg-transparent px-3 py-3 text-sm text-ink placeholder:text-faint"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => updateQuery("")}
-                  className="mr-2 px-3 py-1.5 text-sm text-faint transition hover:text-ink"
-                >
-                  Clear
-                </button>
-              ) : (
-                <kbd
-                  title="Press / to search"
-                  className="mr-3 hidden border border-ink/15 px-2 py-1 font-mono text-[11px] text-faint sm:inline-block group-focus-within:!hidden"
-                >
-                  /
-                </kbd>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs leading-relaxed text-faint">
-                Filter with &gt;80 or &lt;70 for difficulty
-              </p>
-              <select
-                value={sort}
-                onChange={(event) => {
-                  setSort(event.target.value as CatalogSort);
-                  setPage(1);
-                }}
-                className="border border-ink/15 bg-surface px-3 py-2 text-sm text-ink outline-none"
-                aria-label="Sort roster"
-              >
-                <option value="featured">Relevance</option>
-                <option value="relevance">Best match</option>
-                <option value="title">Title A–Z</option>
-                <option value="difficulty">Difficulty</option>
-              </select>
-            </div>
-          </div>
-
-          <ul className="feed-list">
-            {loading &&
-              Array.from({ length: 8 }).map((_, i) => (
-                <li
-                  key={i}
-                  className="h-16 animate-pulse border-b border-white/8"
-                  aria-hidden
-                />
-              ))}
-            {!loading && games.length === 0 && (
-              <li className="py-10 text-sm text-faint">
-                Catalog is empty. The gauntlet roster seeds on API startup.
-              </li>
-            )}
-            {!loading && games.length > 0 && pagedGames.length === 0 && (
-              <li className="py-10 text-sm text-faint">
-                No games match{" "}
-                <span className="font-mono text-ink">{query}</span>. Try a
-                shorter title, or drop a filter like{" "}
-                <span className="font-mono">&gt;80</span>.
-              </li>
-            )}
-            {pagedGames.map(({ game }) => {
-              const drafted = draftedIds.has(game.id);
-              return (
-                <li
-                  key={game.id}
-                  draggable={!drafted && !boardFull}
-                  onDragStart={(event) =>
-                    beginDrag(event, { kind: "game", id: game.id })
-                  }
-                  onDragEnd={() => {
-                    dragRef.current = null;
-                    setOverIndex(null);
-                  }}
-                  className={`feed-row flex items-center gap-4 py-4 ${
-                    drafted || boardFull ? "" : "cursor-grab active:cursor-grabbing"
-                  }`}
-                >
-                  <Link
-                    href={`/records/${game.id}`}
-                    title={game.title}
-                    draggable={false}
-                    className="shrink-0"
-                  >
-                    <GameThumb game={game} />
-                  </Link>
-                  <div className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-ink">
-                      {highlightTitle(game.title, highlightTokens).map(
-                        (part, index) =>
-                          part.hit ? (
-                            <mark
-                              key={index}
-                              className="bg-gold/30 text-ink"
-                            >
-                              {part.text}
-                            </mark>
-                          ) : (
-                            <span key={index}>{part.text}</span>
-                          ),
-                      )}
-                    </span>
-                    <Link
-                      href={`/records/${game.id}#tech`}
-                      className="mt-0.5 inline-block text-xs text-faint hover:text-banner"
-                    >
-                      Learn skips
-                    </Link>
-                  </div>
-                  <span className="shrink-0 font-mono text-sm tabular-nums text-gold">
-                    {game.baseDifficulty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => addGame(game)}
-                    disabled={drafted || boardFull}
-                    className="shrink-0 border border-ink/20 px-3.5 py-1.5 text-sm text-ink transition enabled:hover:border-banner enabled:hover:text-banner disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {drafted ? "In timer" : "Add"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
-          <CatalogPager
-            page={currentPage}
-            pageCount={pageCount}
-            onPage={(next) => {
-              setPage(next);
-              catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
-        </section>
-
-        <section>
-          <div className="mb-4">
-            <p className="font-mono text-3xl tabular-nums leading-none text-gold">
-              {formatSpeedrunTime(0)}
+      <div className="mt-6 space-y-8">
+        {bands.map((band) => (
+          <section key={band.id} aria-labelledby={`draft-${band.id}`}>
+            <p className="font-pixel text-[10px] leading-5 text-banner">
+              {band.eyebrow}
             </p>
-            <h2 className="mt-4 flex flex-wrap items-baseline gap-2 text-sm font-medium text-ink">
-              Splits
-              <span className="font-mono tabular-nums text-faint">
-                {slotCount}
-              </span>
+            <h2 id={`draft-${band.id}`} className="mt-1 text-ink">
+              {band.title}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-faint">
-              Drop a game on a row. Drop a row on another row to swap.
-            </p>
-          </div>
-          <ol className="feed-list">
-            {slots.map((game, index) => {
-              const position = index + 1;
-              const armed = overIndex === index;
-              return (
-                <li
-                  key={position}
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect =
-                      dragRef.current?.kind === "slot" ? "move" : "copy";
-                    setOverIndex(index);
-                  }}
-                  onDragLeave={(event) => {
-                    const next = event.relatedTarget;
-                    if (next instanceof Node && event.currentTarget.contains(next)) {
-                      return;
-                    }
-                    setOverIndex((current) => (current === index ? null : current));
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const fromEvent = readDrag(event.dataTransfer.getData("text/plain"));
-                    if (fromEvent && !dragRef.current) dragRef.current = fromEvent;
-                    dropOn(index);
-                  }}
-                  className={`feed-row flex items-center gap-3 border-2 py-3.5 ${
-                    armed ? "border-banner bg-banner/5" : "border-transparent"
-                  } ${game ? "cursor-grab active:cursor-grabbing" : ""}`}
-                  draggable={game !== null}
-                  onDragStart={(event) => {
-                    if (!game) return;
-                    beginDrag(event, { kind: "slot", index });
-                  }}
-                  onDragEnd={() => {
-                    dragRef.current = null;
-                    setOverIndex(null);
-                  }}
-                >
-                  <span className="w-6 shrink-0 font-mono text-sm tabular-nums text-faint">
-                    {position}
-                  </span>
-                  {game ? (
-                    <>
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/records/${game.id}`}
-                          draggable={false}
-                          className="block truncate text-sm text-ink hover:text-banner"
-                        >
-                          {game.title}
-                        </Link>
-                        <p className="mt-0.5 font-mono text-xs tabular-nums text-faint">
-                          {game.baseDifficulty}
-                          {" · "}
-                          <Link
-                            href={`/records/${game.id}#tech`}
-                            className="hover:text-banner"
-                          >
-                            Learn skips
-                          </Link>
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => moveSlot(index, -1)}
-                          disabled={index === 0}
-                          aria-label={`Move ${game.title} up`}
-                          className="px-2 py-1 text-sm text-faint transition enabled:hover:text-ink disabled:opacity-30"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveSlot(index, 1)}
-                          disabled={index === slots.length - 1}
-                          aria-label={`Move ${game.title} down`}
-                          className="px-2 py-1 text-sm text-faint transition enabled:hover:text-ink disabled:opacity-30"
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeSlot(index)}
-                          aria-label={`Remove ${game.title}`}
-                          className="px-2 py-1 text-sm text-faint transition hover:text-red-400/80"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <span className="flex-1 text-sm text-faint">
-                      Drop a game here
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="mt-6 space-y-3">
-            {launchError && (
-              <p className="text-sm text-red-400/90">{launchError}</p>
-            )}
-            {!user ? (
-              <Link
-                href="/login?next=/draft"
-                className={`block w-full py-3 text-center text-sm transition ${
-                  boardFull
-                    ? "bg-banner text-white hover:bg-banner/90"
-                    : "border border-ink/15 text-muted"
-                }`}
-              >
-                {boardFull
-                  ? "Sign in to start"
-                  : `Drop ${slotCount - filledCount} more`}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={launchGauntlet}
-                disabled={!boardFull || launching}
-                className={`w-full py-3 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  boardFull
-                    ? "bg-banner text-white hover:bg-banner/90"
-                    : "border border-ink/15 text-muted"
-                }`}
-              >
-                {launching
-                  ? "Starting…"
-                  : boardFull
-                    ? "Start timer"
-                    : `Drop ${slotCount - filledCount} more`}
-              </button>
-            )}
-          </div>
-        </section>
+            <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+              {band.games.map((game) => {
+                const slotNumber = slotByGameId.get(game.id);
+                const taken = slotNumber !== undefined;
+                const canPick = !taken && !boardFull;
+                return (
+                  <li key={game.id}>
+                    <div
+                      role="button"
+                      tabIndex={canPick ? 0 : -1}
+                      aria-disabled={!canPick}
+                      aria-label={
+                        taken
+                          ? `${game.title}, split ${slotNumber}`
+                          : game.title
+                      }
+                      draggable={canPick}
+                      onDragStart={(event) =>
+                        beginDrag(event, { kind: "game", id: game.id })
+                      }
+                      onDragEnd={endDrag}
+                      onClick={() => pickGame(game)}
+                      onKeyDown={(event) => onTileKey(event, game)}
+                      className={`game-card text-left ${
+                        canPick
+                          ? "cursor-grab active:cursor-grabbing"
+                          : "opacity-50"
+                      }`}
+                    >
+                      <span className="relative block aspect-[2/1] overflow-hidden bg-[#f2f2f2]">
+                        <Cover game={game} />
+                        {taken && (
+                          <span className="absolute left-1 top-1 bg-banner px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
+                            {slotNumber}
+                          </span>
+                        )}
+                      </span>
+                      <span className="block truncate border-t-2 border-ink/15 px-1.5 py-1.5 text-[12px] font-medium leading-tight text-ink">
+                        {game.title}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
     </main>
-  );
-}
-
-function CatalogPager({
-  page,
-  pageCount,
-  onPage,
-}: {
-  page: number;
-  pageCount: number;
-  onPage: (page: number) => void;
-}) {
-  if (pageCount <= 1) return null;
-
-  const items = pageWindow(page, pageCount);
-
-  return (
-    <nav
-      className="mt-6 flex flex-wrap items-center justify-center gap-2"
-      aria-label="Catalog pages"
-    >
-      <button
-        type="button"
-        onClick={() => onPage(page - 1)}
-        disabled={page <= 1}
-        className="border border-ink/15 px-4 py-2 text-sm text-muted transition enabled:hover:text-ink disabled:opacity-30"
-      >
-        Prev
-      </button>
-      {items.map((item, index) =>
-        item === "gap" ? (
-          <span key={`gap-${index}`} className="px-1 font-mono text-sm text-faint">
-            …
-          </span>
-        ) : (
-          <button
-            key={item}
-            type="button"
-            onClick={() => onPage(item)}
-            aria-current={item === page ? "page" : undefined}
-            className={`min-w-9 px-3 py-2 font-mono text-sm tabular-nums transition ${
-              item === page
-                ? "bg-banner text-white"
-                : "border border-ink/15 text-muted hover:text-ink"
-            }`}
-          >
-            {item}
-          </button>
-        ),
-      )}
-      <button
-        type="button"
-        onClick={() => onPage(page + 1)}
-        disabled={page >= pageCount}
-        className="border border-ink/15 px-4 py-2 text-sm text-muted transition enabled:hover:text-ink disabled:opacity-30"
-      >
-        Next
-      </button>
-    </nav>
   );
 }

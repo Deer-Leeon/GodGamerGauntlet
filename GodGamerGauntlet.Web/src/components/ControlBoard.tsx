@@ -63,7 +63,7 @@ export default function ControlBoard({
 
   if (loadError && !state) {
     return (
-      <div className="control-deck-theme grid flex-1 place-items-center px-4 text-center text-gray-400">
+      <div className="grid flex-1 place-items-center px-4 text-center text-sm text-muted">
         Run not found.
       </div>
     );
@@ -71,8 +71,8 @@ export default function ControlBoard({
 
   if (!state) {
     return (
-      <div className="control-deck-theme grid flex-1 place-items-center px-4 text-center text-gray-500">
-        Connecting to run…
+      <div className="grid flex-1 place-items-center px-4 text-center text-sm text-faint">
+        Connecting to the run…
       </div>
     );
   }
@@ -99,63 +99,54 @@ export default function ControlBoard({
 
   const body = (
     <>
-      <header className="flex shrink-0 items-baseline justify-between gap-2">
-        <h1 className="text-sm font-medium text-ink">
-          Control deck
-          {state.runType && state.runType !== "Standard" ? (
-            <span className="ml-2 font-normal text-gray-500">{state.runType}</span>
-          ) : null}
-        </h1>
-        <p className="flex min-w-0 items-baseline gap-2 font-mono text-[12px] tabular-nums text-gray-500">
-          <AttemptCodeMark code={state.attemptCode} />
-          <span className="truncate">
-            {state.runStatus === "Completed"
-              ? "Clear"
-              : state.runStatus === "Failed"
-                ? "DNF"
-                : "Live"}{" "}
-            · {slotLabel}
-          </span>
-        </p>
-      </header>
-
-      {!authLoading && !isOwner && (
-        <div className="shrink-0 border border-white/15 px-3 py-2 text-center text-xs text-gray-400">
-          {user ? (
-            "You are not the owner of this run — controls are disabled."
-          ) : (
-            <>
-              <Link href="/login" className="text-ink underline underline-offset-2">
-                Sign in
-              </Link>{" "}
-              as the run owner to use the controls.
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="flex shrink-0 flex-col items-center border-y border-gold/20 py-3">
+      <div className="flex shrink-0 items-end justify-between gap-3">
         <SpeedrunTimer
           elapsedMs={state.elapsedMs}
           timerStatus={state.timerStatus}
           syncedAt={syncedAt}
           tone="site"
-          className={dock ? "text-[40px]" : "text-[34px]"}
+          className={dock ? "text-4xl" : "text-3xl"}
         />
-        <span className="mt-1 text-[11px] text-gray-500">
-          {resetArmed ? "Press R again to reset" : state.timerStatus}
-        </span>
+        <div className="min-w-0 text-right">
+          <p className="font-pixel text-[8px] leading-4 text-banner">
+            {state.runStatus === "Completed"
+              ? "CLEARED"
+              : state.runStatus === "Failed"
+                ? "ENDED"
+                : "LIVE"}
+          </p>
+          <p className="text-xs text-muted">Game {slotLabel.replace("/", " of ")}</p>
+          <p className="text-xs text-faint">
+            {resetArmed ? "Press R again to reset" : clockStatus(state.timerStatus)}
+          </p>
+          <AttemptCodeMark code={state.attemptCode} />
+        </div>
       </div>
+
+      {!authLoading && !isOwner && (
+        <p className="shrink-0 text-center text-xs text-muted">
+          {user ? (
+            "These controls belong to the runner."
+          ) : (
+            <>
+              <Link href="/login" className="text-banner hover:underline">
+                Sign in
+              </Link>{" "}
+              as the runner to use the controls.
+            </>
+          )}
+        </p>
+      )}
 
       <div className="grid shrink-0 grid-cols-2 gap-2">
         <button
           type="button"
           onClick={togglePlayPause}
           disabled={!isOwner || state.timerStatus === "finished"}
-          className={`col-span-2 py-2.5 text-sm disabled:opacity-40 ${
+          className={`col-span-2 px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
             running
-              ? "border border-gold/40 text-gold hover:bg-gold/10"
-              : "bg-gold text-dark hover:bg-gold/90"
+              ? "border-2 border-ink/20 text-ink hover:border-ink"
+              : "bg-banner text-white hover:bg-banner/90"
           }`}
         >
           {running ? "Pause" : "Play"}
@@ -166,7 +157,7 @@ export default function ControlBoard({
           type="button"
           onClick={split}
           disabled={!isOwner || state.runStatus !== "Active"}
-          className="col-span-2 border border-gold/35 py-2.5 text-sm text-gold hover:bg-gold/10 disabled:opacity-40"
+          className="col-span-2 border-2 border-ink/15 px-3 py-2.5 text-sm text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           Game beaten — next
           <KeyHint>Enter</KeyHint>
@@ -176,7 +167,7 @@ export default function ControlBoard({
           type="button"
           onClick={previousGame}
           disabled={!isOwner}
-          className="border border-white/15 py-2 text-sm text-gray-400 hover:text-ink disabled:opacity-40"
+          className="border border-ink/15 px-3 py-2 text-sm text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           Undo
           <KeyHint>P</KeyHint>
@@ -186,13 +177,13 @@ export default function ControlBoard({
           type="button"
           onClick={requestReset}
           disabled={!isOwner}
-          className={`py-2 text-sm disabled:opacity-40 ${
+          className={`px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
             resetArmed
-              ? "border border-red-400/50 text-red-400"
-              : "border border-white/15 text-gray-400 hover:text-red-400/80"
+              ? "border border-red-500 text-red-600"
+              : "border border-ink/15 text-muted hover:text-ink"
           }`}
         >
-          {resetArmed ? "Confirm reset?" : "Reset"}
+          {resetArmed ? "Reset again" : "Reset"}
           <KeyHint>R R</KeyHint>
         </button>
       </div>
@@ -204,7 +195,7 @@ export default function ControlBoard({
       )}
 
       <section
-        className={`min-h-0 ${dock ? "flex-1 overflow-y-auto" : ""}`}
+        className={`flex min-h-0 flex-col gap-2 ${dock ? "flex-1 overflow-y-auto" : ""}`}
       >
         {active && (
           <GameRow
@@ -226,7 +217,7 @@ export default function ControlBoard({
           />
         ))}
         {beaten.length > 0 && (
-          <table className="mt-3 w-full border-collapse border-t border-gold/20 pt-2 text-[12px]">
+          <table className="mt-3 w-full border-collapse text-[12px]">
             <caption className="sr-only">Splits</caption>
             <tbody>
               {beaten.map((game, i) => {
@@ -246,28 +237,28 @@ export default function ControlBoard({
                 return (
                   <tr
                     key={game.gameId}
-                    className="border-t border-white/8 text-gray-500 first:border-t-0"
+                    className="border-t border-ink/10 text-muted first:border-t-0"
                   >
-                    <td className="w-6 py-0.5 pr-2 font-mono tabular-nums text-gray-600">
+                    <td className="w-6 py-1 pr-2 font-mono tabular-nums text-faint">
                       {i + 1}
                     </td>
-                    <td className="max-w-0 truncate py-0.5 pr-3 text-gold">
+                    <td className="max-w-0 truncate py-1 pr-3 text-ink">
                       {game.title}
                     </td>
-                    <td className="py-0.5 text-right font-mono tabular-nums">
+                    <td className="py-1 text-right font-mono tabular-nums">
                       {game.splitTimeMs !== null
                         ? formatSpeedrunTime(game.splitTimeMs)
                         : "—"}
                     </td>
                     {isOwner && (
-                      <td className="w-14 py-0.5 pl-2 text-right">
+                      <td className="w-14 py-1 pl-2 text-right">
                         {segmentMs !== null && (
                           <Link
                             href={`/records/${game.gameId}/submit?timeMs=${segmentMs}&sourceRunId=${runId}`}
                             title="Add this split as a Gauntlet time"
-                            className="text-gold/70 transition hover:text-gold"
+                            className="text-banner hover:underline"
                           >
-                            Submit ↗
+                            Submit
                           </Link>
                         )}
                       </td>
@@ -281,16 +272,16 @@ export default function ControlBoard({
       </section>
 
       {showSetup && isOwner && (
-        <details className="shrink-0 border-t border-white/12 pt-2 text-xs text-gray-500">
-          <summary className="cursor-pointer text-[12px] text-gray-400">
-            OBS setup / copy URLs
+        <details className="shrink-0 border-t border-ink/10 pt-2 text-xs text-muted">
+          <summary className="w-fit cursor-pointer text-muted hover:text-ink">
+            Stream setup
           </summary>
           <p className="mt-2">
             Prefer{" "}
-            <Link href="/timer" className="text-gold hover:underline">
+            <Link href="/timer" className="text-banner hover:underline">
               GGG Timer
             </Link>{" "}
-            + Window Capture. Browser Source is the fallback.
+            with OBS Window Capture. A browser source is the fallback.
           </p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-4">
             <li>
@@ -301,22 +292,21 @@ export default function ControlBoard({
             </li>
             <li>
               OBS buttons: Docks → Custom Browser Docks, paste the dock URL
-              (it includes <span className="font-mono">?dock=1</span>). Opaque
-              is expected.
+              (it includes <span className="font-mono">?dock=1</span>).
             </li>
           </ol>
           <div className="mt-2 flex gap-2">
             <button
               type="button"
               onClick={() => void copyUrl("overlay")}
-              className="flex-1 border border-white/20 py-1.5 text-[11px] text-ink hover:bg-white/5"
+              className="flex-1 border border-ink/15 py-1.5 text-[11px] text-ink hover:bg-ink/5"
             >
               Copy overlay URL
             </button>
             <button
               type="button"
               onClick={() => void copyUrl("dock")}
-              className="flex-1 border border-white/15 py-1.5 text-[11px] text-gray-400 hover:text-ink"
+              className="flex-1 border border-ink/15 py-1.5 text-[11px] text-muted hover:text-ink"
             >
               Copy dock URL
             </button>
@@ -336,7 +326,7 @@ export default function ControlBoard({
           window.focus();
           rootRef.current?.focus();
         }}
-        className="obs-control-root control-deck-theme flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2 outline-none"
+        className="obs-control-root flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-white px-4 py-3 text-muted outline-none"
       >
         {body}
       </div>
@@ -348,16 +338,23 @@ export default function ControlBoard({
       ref={rootRef}
       tabIndex={-1}
       onPointerDown={() => rootRef.current?.focus()}
-      className="control-deck-theme flex flex-col gap-2 outline-none"
+      className="flex flex-col gap-3 outline-none"
     >
       {body}
     </div>
   );
 }
 
+function clockStatus(status: string): string {
+  if (status === "running") return "Running";
+  if (status === "paused") return "Paused";
+  if (status === "finished") return "Finished";
+  return "Ready";
+}
+
 function KeyHint({ children }: { children: string }) {
   return (
-    <span className="ml-2 font-mono text-[10px] text-gray-500">{children}</span>
+    <span className="ml-2 font-mono text-[10px] text-faint">{children}</span>
   );
 }
 
@@ -377,32 +374,53 @@ function GameRow({
   highlight?: boolean;
   dead?: boolean;
 }) {
-  return (
-    <div className="flex items-center gap-2 py-0.5">
-      <span
-        className={`w-9 shrink-0 text-[11px] ${
-          dead ? "text-red-400/80" : "text-gray-500"
+  if (highlight) {
+    return (
+      <article
+        className={`overflow-hidden border-2 bg-white ${
+          dead ? "border-red-500" : "border-banner"
         }`}
       >
+        <div className="relative aspect-[2/1] bg-[#f2f2f2]">
+          {game.thumb ? (
+            <Image
+              src={game.thumb}
+              alt=""
+              fill
+              unoptimized
+              sizes="280px"
+              className="object-cover object-center"
+            />
+          ) : null}
+          <span className="absolute left-1.5 top-1.5 bg-banner px-1.5 py-0.5 font-mono text-[10px] text-white">
+            {label}
+          </span>
+        </div>
+        <p className="truncate border-t-2 border-ink/15 px-2 py-1.5 text-sm font-medium text-ink">
+          {game.title}
+        </p>
+      </article>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2 py-1">
+      <span className={`w-9 shrink-0 text-[11px] ${dead ? "text-red-600" : "text-faint"}`}>
         {label}
       </span>
-      {game.thumb ? (
-        <Image
-          src={game.thumb}
-          alt=""
-          width={28}
-          height={28}
-          unoptimized
-          className="h-7 w-7 shrink-0 object-cover"
-        />
-      ) : (
-        <div className="h-7 w-7 shrink-0 bg-white/10" />
-      )}
-      <p
-        className={`min-w-0 flex-1 truncate text-sm ${
-          dead ? "text-red-400/80" : highlight ? "text-ink" : "text-gray-400"
-        }`}
-      >
+      <div className="relative h-8 w-16 shrink-0 overflow-hidden border border-ink/15 bg-[#f2f2f2]">
+        {game.thumb ? (
+          <Image
+            src={game.thumb}
+            alt=""
+            fill
+            unoptimized
+            sizes="64px"
+            className="object-cover object-center"
+          />
+        ) : null}
+      </div>
+      <p className={`min-w-0 flex-1 truncate text-sm ${dead ? "text-red-600" : "text-ink"}`}>
         {game.title}
       </p>
     </div>

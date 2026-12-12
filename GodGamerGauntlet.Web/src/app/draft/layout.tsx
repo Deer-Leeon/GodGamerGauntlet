@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Timer",
+  title: "My Run",
   description:
     "Drag 10 games into the timer, then start, pause, and split.",
 };

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   getFeedPost,
   getPlacement,
@@ -13,10 +13,10 @@ import {
   type FeedPost,
   type Run,
   type RunPlacement,
-  type RunSlot,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { pinControlRun } from "@/lib/controlSession";
+import { seedDraftLineup } from "@/lib/draftLineup";
 import { StreamLinkList } from "@/components/StreamLinks";
 import {
   CommentThread,
@@ -66,32 +66,11 @@ function formatDuration(startIso: string, endIso: string | null): string | null 
   return `${hours}h ${minutes}m`;
 }
 
-function GameThumb({ slot }: { slot: RunSlot }) {
-  if (!slot.thumb) {
-    return (
-      <span
-        aria-hidden
-        className="flex h-12 w-16 shrink-0 items-center justify-center bg-white/5 text-lg font-semibold text-faint"
-      >
-        {slot.title.charAt(0)}
-      </span>
-    );
-  }
-  return (
-    <Image
-      src={slot.thumb}
-      alt=""
-      width={64}
-      height={48}
-      unoptimized
-      className="h-12 w-16 shrink-0 object-cover"
-    />
-  );
-}
-
 export default function LiveRunTrackerPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { user } = useAuth();
+  const [restartArmed, setRestartArmed] = useState(false);
 
   const [run, setRun] = useState<Run | null>(null);
   const [post, setPost] = useState<FeedPost | null>(null);
@@ -154,11 +133,6 @@ export default function LiveRunTrackerPage() {
     [orderedSlots],
   );
 
-  const lineupScore = useMemo(
-    () => orderedSlots.reduce((sum, s) => sum + s.baseDifficulty, 0),
-    [orderedSlots],
-  );
-
   const wonCount = orderedSlots.filter((s) => s.status === "Won").length;
 
   // The active slot is the first Pending one — but only while the run is Active.
@@ -205,6 +179,26 @@ export default function LiveRunTrackerPage() {
     overlay.state && run?.status === "Active"
       ? overlay.state.currentSlotIndex + 1
       : activePosition;
+
+  useEffect(() => {
+    if (!restartArmed) return;
+    const timer = window.setTimeout(() => setRestartArmed(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [restartArmed]);
+
+  function changeGames() {
+    seedDraftLineup(orderedSlots.map((slot) => slot.gameId));
+    router.push("/draft");
+  }
+
+  function onRestart() {
+    if (!restartArmed) {
+      setRestartArmed(true);
+      return;
+    }
+    setRestartArmed(false);
+    void overlay.resetGauntlet();
+  }
 
   async function report(position: number, result: "Won" | "Lost") {
     if (!run || reporting) return;
@@ -298,47 +292,39 @@ export default function LiveRunTrackerPage() {
     }
   }
 
-  return (
-    <main className="site-content flex-1 px-5 py-8 sm:px-7">
-      <Link
-        href="/speedruns"
-        className="mb-5 inline-block text-sm text-faint transition hover:text-ink"
-      >
-        ← Back to speedruns
-      </Link>
+  const currentSlot = orderedSlots.find((slot) => slot.position === liveActivePosition);
 
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-gold/20 pb-6">
-        <div>
-          <p className="text-sm text-muted">
-            {isOver ? "Lineup" : "Live run"}
+  return (
+    <main className="site-content flex-1 px-5 pb-10 pt-6 sm:px-7">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div className="min-w-0">
+          <p className="font-pixel text-[10px] leading-5 text-banner">
+            {isOver ? "FINISHED RUN" : "LIVE RUN"}
           </p>
-          <div className="flex flex-wrap items-baseline gap-2">
-            <h1 className="text-2xl font-semibold">
-              <Link
-                href={`/u/${encodeURIComponent(run.streamerName)}`}
-                className="hover:text-gold"
-              >
-                {run.streamerName}
-              </Link>
-            </h1>
-            <RunTypeBadge runType={run.runType} />
-            <AttemptCodeMark
-              code={overlay.state?.attemptCode ?? run.attemptCode}
-            />
-            <span
-              className={
-                run.status === "Failed" ? "text-red-400/80" : "text-gold"
-              }
+          <h1 className="home-lead mt-1">
+            <Link
+              href={`/u/${encodeURIComponent(run.streamerName)}`}
+              className="hover:text-banner"
             >
+              {run.streamerName}
+            </Link>
+          </h1>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <span>
+              {wonCount} of {run.totalSlots} cleared
+            </span>
+            <span className={run.status === "Failed" ? "text-red-600" : "text-faint"}>
               {run.status === "Completed"
-                ? "Clear"
+                ? "Cleared"
                 : run.status === "Failed"
-                  ? "DNF"
+                  ? "Did not finish"
                   : "Live"}
             </span>
-          </div>
-          <p className="mt-2 text-sm text-faint">
-            {wonCount}/{run.totalSlots} cleared · Started {formatWhen(run.startTime)}
+            <RunTypeBadge runType={run.runType} />
+            <AttemptCodeMark code={overlay.state?.attemptCode ?? run.attemptCode} />
+          </p>
+          <p className="mt-1 text-sm text-faint">
+            Started {formatWhen(run.startTime)}
             {run.endTime ? ` · Finished ${formatWhen(run.endTime)}` : ""}
             {duration ? ` · ${duration}` : ""}
           </p>
@@ -396,65 +382,107 @@ export default function LiveRunTrackerPage() {
             <p className="mt-1 text-sm text-faint">Clear the lineup to place.</p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {isOwner && (
-            <>
+        <div className="text-right">
+          {liveClock ? (
+            <SpeedrunTimer
+              elapsedMs={liveClock.elapsedMs}
+              timerStatus={liveClock.timerStatus}
+              syncedAt={liveClock.syncedAt}
+              tone="site"
+              className="text-4xl"
+            />
+          ) : runElapsedMs !== null ? (
+            <p className="font-mono text-4xl font-medium tabular-nums text-gold">
+              {formatSpeedrunTime(runElapsedMs)}
+            </p>
+          ) : null}
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            {isOwner && (
               <button
                 type="button"
-                onClick={() => pinControlRun(run.id)}
-                className="border border-gold/30 px-4 py-2 text-sm text-ink transition hover:bg-gold/10"
+                onClick={changeGames}
+                className="border border-ink/15 px-3 py-1.5 text-sm text-ink hover:bg-ink/5"
               >
-                Show live controls
+                Change games
               </button>
+            )}
+            {isOwner && !isOver && (
+              <button
+                type="button"
+                onClick={onRestart}
+                className="border border-ink/15 px-3 py-1.5 text-sm text-ink hover:bg-ink/5"
+              >
+                {restartArmed ? "Restart again" : "Restart"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={copyLink}
+              className="border border-ink/15 px-3 py-1.5 text-sm text-muted hover:text-ink"
+            >
+              {copied ? "Copied" : "Share"}
+            </button>
+            {isOwner && (
               <Link
                 href={`/control/${run.id}`}
-                className="border border-gold/25 px-4 py-2 text-sm text-faint transition hover:text-ink"
+                className="bg-banner px-3 py-1.5 text-sm text-white hover:bg-banner/90"
               >
-                Control room
+                Open controls
               </Link>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={copyLink}
-            className="border border-gold/25 px-4 py-2 text-sm text-faint transition hover:text-ink"
-          >
-            {copied ? "Copied" : "Share"}
-          </button>
-          <div className="text-right">
-            <p className="text-sm text-faint">
-              {run.status === "Completed"
-                ? "Cleared"
-                : run.status === "Failed"
-                  ? "Survived"
-                  : "Progress"}
-            </p>
-            <p className="font-mono text-2xl tabular-nums text-gold">
-              {wonCount}/{run.totalSlots}
-            </p>
-            {liveClock ? (
-              <SpeedrunTimer
-                elapsedMs={liveClock.elapsedMs}
-                timerStatus={liveClock.timerStatus}
-                syncedAt={liveClock.syncedAt}
-                tone="site"
-                className="text-xl"
-              />
-            ) : runElapsedMs !== null ? (
-              <p className="font-mono text-sm tabular-nums text-muted">
-                {formatSpeedrunTime(runElapsedMs)}
-              </p>
-            ) : null}
-            <p className="mt-1 font-mono text-sm text-faint">
-              {formatScore(isOver ? earnedScore : lineupScore)}
-              {isOver ? " beaten" : " if cleared"}
-            </p>
+            )}
           </div>
+          {overlay.actionError && (
+            <p className="mt-2 text-sm text-red-600">{overlay.actionError}</p>
+          )}
         </div>
       </header>
 
+      {currentSlot && !isOver && (
+        <article className="mt-6 max-w-xs overflow-hidden border-2 border-banner bg-white">
+          <div className="relative aspect-[2/1] bg-[#f2f2f2]">
+            {currentSlot.thumb ? (
+              <Image
+                src={currentSlot.thumb}
+                alt=""
+                fill
+                unoptimized
+                sizes="320px"
+                className="object-cover object-center"
+              />
+            ) : null}
+            <span className="absolute left-2 top-2 bg-banner px-1.5 py-0.5 font-mono text-[10px] text-white">
+              Now
+            </span>
+          </div>
+          <p className="truncate border-t-2 border-ink/15 px-3 py-2 text-sm font-medium text-ink">
+            {currentSlot.title}
+          </p>
+        </article>
+      )}
+
+      {isOwner && !isOver && liveActivePosition !== null && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => report(liveActivePosition, "Won")}
+            disabled={reporting}
+            className="bg-banner px-4 py-2 text-sm text-white hover:bg-banner/90 disabled:opacity-50"
+          >
+            {reporting ? "Saving…" : "Record a win"}
+          </button>
+          <button
+            type="button"
+            onClick={() => report(liveActivePosition, "Lost")}
+            disabled={reporting}
+            className="border border-ink/15 px-4 py-2 text-sm text-muted hover:text-red-600 disabled:opacity-50"
+          >
+            {reporting ? "Saving…" : "Record a loss"}
+          </button>
+        </div>
+      )}
+
       {isOver && placement && (
-        <section className="mb-8 border border-gold/30 bg-gold/5 px-5 py-6 text-center">
+        <section className="mt-6 border border-ink/15 bg-white px-5 py-6 text-center">
           <p className="text-sm uppercase tracking-[0.18em] text-gold">
             Recap
           </p>
@@ -473,168 +501,79 @@ export default function LiveRunTrackerPage() {
         <p className="mb-6 text-sm text-red-400/90">{reportError}</p>
       )}
 
-      <ol className="feed-list">
-        {orderedSlots.map((slot) => {
-          const title = slot.title;
-          const base = slot.baseDifficulty;
-          const overlaySlot = overlayBySlot.get(slot.position);
-          const status =
-            overlaySlot?.completed
+      <section className="mt-8" aria-labelledby="public-lineup">
+        <h2 id="public-lineup" className="text-ink">
+          The run
+        </h2>
+        <ol className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-10">
+          {orderedSlots.map((slot) => {
+            const overlaySlot = overlayBySlot.get(slot.position);
+            const status = overlaySlot?.completed
               ? "Won"
               : overlaySlot?.status === "Lost"
                 ? "Lost"
                 : slot.status;
-          const splitTimeMs = overlaySlot?.splitTimeMs ?? slot.splitTimeMs;
-          const isActive = slot.position === liveActivePosition;
-          const isFuture = status === "Pending" && !isActive;
-
-          if (status === "Won") {
+            const splitTimeMs = overlaySlot?.splitTimeMs ?? slot.splitTimeMs;
+            const isActive = slot.position === liveActivePosition;
             const segmentMs = segmentBySlot.get(slot.position);
             return (
               <li
                 key={slot.id}
-                className="feed-row relative flex items-center gap-4 py-4 pl-3"
+                className={`min-w-0 overflow-hidden border-2 bg-white ${
+                  status === "Lost"
+                    ? "border-red-500"
+                    : isActive
+                      ? "border-banner"
+                      : "border-ink/15"
+                } ${status === "Pending" && !isActive ? "opacity-70" : ""}`}
               >
-                <span className="absolute inset-y-0 left-0 w-0.5 bg-gold" />
-                <span className="w-6 font-mono text-sm tabular-nums text-gold">
-                  {slot.position}
-                </span>
-                <GameThumb slot={slot} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-ink">{title}</p>
-                  <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
-                    +{base}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="font-mono text-sm tabular-nums text-gold">
-                    {splitTimeMs != null
-                      ? formatSpeedrunTime(splitTimeMs)
-                      : "—"}
-                  </span>
-                  {isOwner && segmentMs != null && (
-                    <Link
-                      href={`/records/${slot.gameId}/submit?timeMs=${segmentMs}&sourceRunId=${id}`}
-                      className="text-[11px] text-gold/70 transition hover:text-gold"
-                    >
-                      Add as a time →
-                    </Link>
-                  )}
-                </div>
-              </li>
-            );
-          }
-
-          if (status === "Lost") {
-            return (
-              <li
-                key={slot.id}
-                className="feed-row relative flex items-center gap-4 py-5 pl-3"
-              >
-                <span className="absolute inset-y-0 left-0 w-0.5 bg-red-400/80" />
-                <span className="w-6 font-mono text-sm tabular-nums text-red-400/80">
-                  {slot.position}
-                </span>
-                <GameThumb slot={slot} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-red-400/80">{title}</p>
-                  <p className="mt-0.5 font-mono text-xs text-faint">
-                    Run ended here
-                  </p>
-                </div>
-                {splitTimeMs != null && (
-                  <span className="shrink-0 font-mono text-sm tabular-nums text-red-400/80">
-                    {formatSpeedrunTime(splitTimeMs)}
-                  </span>
-                )}
-              </li>
-            );
-          }
-
-          if (isActive) {
-            return (
-              <li key={slot.id} className="feed-row relative py-6 pl-3">
-                <span className="absolute inset-y-0 left-0 w-0.5 bg-gold" />
-                <p className="mb-3 text-[11px] uppercase tracking-wide text-gold">
-                  Now
-                </p>
-                <div className="flex items-center gap-4">
-                  <span className="w-6 font-mono text-sm tabular-nums text-ink">
+                <div className="relative aspect-[2/1] bg-[#f2f2f2]">
+                  {slot.thumb ? (
+                    <Image
+                      src={slot.thumb}
+                      alt=""
+                      fill
+                      unoptimized
+                      sizes="120px"
+                      className="object-cover object-center"
+                    />
+                  ) : null}
+                  <span
+                    className={`absolute left-1 top-1 px-1 font-mono text-[10px] tabular-nums leading-4 ${
+                      isActive ? "bg-banner text-white" : "bg-white/95 text-ink"
+                    }`}
+                  >
                     {slot.position}
                   </span>
-                  <GameThumb slot={slot} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-ink">
-                      {title}
-                    </p>
-                    <p className="mt-0.5 font-mono text-xs tabular-nums text-faint">
-                      {base}
-                    </p>
-                  </div>
-                  {liveClock ? (
-                    <SpeedrunTimer
-                      elapsedMs={liveClock.elapsedMs}
-                      timerStatus={liveClock.timerStatus}
-                      syncedAt={liveClock.syncedAt}
-                      tone="site"
-                      className="shrink-0 text-sm"
-                    />
-                  ) : (
-                    <span className="shrink-0 font-mono text-sm tabular-nums text-faint">
-                      —
-                    </span>
-                  )}
                 </div>
-                {isOwner ? (
-                  <div className="slot-actions">
-                    <button
-                      type="button"
-                      onClick={() => report(slot.position, "Won")}
-                      disabled={reporting}
-                      className="border border-gold/40 bg-gold py-2.5 text-sm text-dark hover:bg-gold/90 disabled:opacity-50"
-                    >
-                      {reporting ? "…" : "Record win"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => report(slot.position, "Lost")}
-                      disabled={reporting}
-                      className="border border-gold/25 py-2.5 text-sm text-faint hover:text-red-400/80 disabled:opacity-50"
-                    >
-                      {reporting ? "…" : "Record loss"}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-5 text-center text-sm text-faint">
-                    Spectating — only {run.streamerName} can record results.
-                  </p>
-                )}
+                <p className="truncate border-t-2 border-ink/15 px-1.5 py-1 text-[12px] font-medium leading-tight text-ink">
+                  {slot.title}
+                </p>
+                <p className="truncate px-1.5 pb-1.5 font-mono text-[10px] tabular-nums text-faint">
+                  {status === "Lost"
+                    ? "Ended"
+                    : splitTimeMs != null
+                      ? formatSpeedrunTime(splitTimeMs)
+                      : isActive
+                        ? "Now"
+                        : "—"}
+                  {isOwner && status === "Won" && segmentMs != null && (
+                    <>
+                      {" · "}
+                      <Link
+                        href={`/records/${slot.gameId}/submit?timeMs=${segmentMs}&sourceRunId=${id}`}
+                        className="text-banner hover:underline"
+                      >
+                        Submit
+                      </Link>
+                    </>
+                  )}
+                </p>
               </li>
             );
-          }
-
-          return (
-            <li
-              key={slot.id}
-              className={`feed-row flex items-center gap-4 py-4 ${
-                isFuture ? "opacity-70" : ""
-              }`}
-            >
-              <span className="w-6 font-mono text-sm tabular-nums text-faint">
-                {slot.position}
-              </span>
-              <GameThumb slot={slot} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-muted">{title}</p>
-                <p className="mt-0.5 font-mono text-xs text-faint">{base}</p>
-              </div>
-              <span className="shrink-0 font-mono text-sm tabular-nums text-faint">
-                —
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+          })}
+        </ol>
+      </section>
 
       {post && (
         <section className="mt-10 flex gap-5 border-t border-gold/20 pt-6">
@@ -671,18 +610,19 @@ export default function LiveRunTrackerPage() {
       )}
 
       {isOver && (
-        <div className="mt-10 flex flex-wrap gap-3 border-t border-gold/20 pt-6">
-          <Link
-            href="/draft"
-            className="bg-gold px-4 py-2.5 text-sm text-dark transition hover:bg-gold/90"
+        <div className="mt-10 flex flex-wrap gap-3 border-t border-ink/10 pt-6">
+          <button
+            type="button"
+            onClick={changeGames}
+            className="bg-banner px-4 py-2.5 text-sm text-white hover:bg-banner/90"
           >
             Start a new run
-          </Link>
+          </button>
           <Link
             href="/leaderboard"
-            className="border border-gold/25 px-4 py-2.5 text-sm text-faint transition hover:text-ink"
+            className="border border-ink/15 px-4 py-2.5 text-sm text-muted hover:text-ink"
           >
-            Leaderboard
+            Boards
           </Link>
         </div>
       )}

@@ -33,6 +33,17 @@ export function loadDraftLineup(): SavedDraftLineup | null {
   }
 }
 
+/** Replace the saved lineup, used when editing the games of a live run. */
+export function seedDraftLineup(gameIds: (string | null)[]): void {
+  if (typeof window === "undefined") return;
+  const ids = gameIds
+    .slice(0, GAUNTLET_LENGTH)
+    .map((id) => (typeof id === "string" && id.length > 0 ? id : null));
+  while (ids.length < GAUNTLET_LENGTH) ids.push(null);
+  const payload: SavedDraftLineup = { runType: "Standard", gameIds: ids };
+  window.sessionStorage.setItem(KEY, JSON.stringify(payload));
+}
+
 export function clearDraftLineup(): void {
   if (typeof window === "undefined") return;
   window.sessionStorage.removeItem(KEY);

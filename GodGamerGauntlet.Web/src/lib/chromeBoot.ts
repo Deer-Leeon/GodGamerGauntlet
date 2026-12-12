@@ -1,6 +1,7 @@
 export const TOKEN_KEY = "ggg_token";
 export const BROWSE_COLLAPSED_KEY = "ggg-browse-rail-collapsed";
 export const CONTROL_RUN_KEY = "ggg-control-run-id";
+export const CONTROL_COLLAPSED_KEY = "ggg-control-rail-collapsed";
 
 function hideBrowse(path: string): boolean {
   return (
@@ -32,9 +33,13 @@ export function applyChromeClasses() {
   }
 
   if (hideControl(path) || !localStorage.getItem(CONTROL_RUN_KEY)) {
-    html.classList.remove("ggg-has-control-rail");
+    html.classList.remove("ggg-has-control-rail", "ggg-control-rail-collapsed");
   } else {
     html.classList.add("ggg-has-control-rail");
+    html.classList.toggle(
+      "ggg-control-rail-collapsed",
+      localStorage.getItem(CONTROL_COLLAPSED_KEY) === "1",
+    );
   }
 }
 
@@ -60,6 +65,9 @@ export const CHROME_BOOT_SCRIPT = `(function(){
       path.indexOf("/overlay/") === 0 || path.indexOf("/control/") === 0;
     if (!hideControl && localStorage.getItem("ggg-control-run-id")) {
       html.classList.add("ggg-has-control-rail");
+      if (localStorage.getItem("ggg-control-rail-collapsed") === "1") {
+        html.classList.add("ggg-control-rail-collapsed");
+      }
     }
   } catch (e) {}
 })();`;

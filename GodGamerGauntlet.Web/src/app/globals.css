@@ -2,8 +2,8 @@
 
 /*
  * Site language: a white game storefront. Box art is the color. Scoreboard
- * headings, pixel labels, arcade-red continue. Overlay and the control
- * deck keep the night kit so OBS does not go light.
+ * headings, pixel labels, arcade-red continue. The stream overlay keeps
+ * the night kit so OBS does not go light.
  */
 @theme {
   --color-dark: #ffffff;
@@ -352,6 +352,11 @@ body {
   color: var(--color-ink);
 }
 
+.site-shell main h1.home-lead {
+  font-size: clamp(1.75rem, 1.35rem + 1vw, 2.2rem);
+  line-height: 1.05;
+}
+
 .site-shell main h2 {
   font-family: var(--font-heading);
   font-size: 1.35rem;
@@ -504,15 +509,11 @@ body {
 }
 
 /*
- * Night kit for OBS and the live control deck. Public pages are white;
- * these surfaces stay charcoal so a stream overlay never inherits the
- * storefront. Play/gold stays brass here, not banner red.
+ * Night kit for the stream overlay only. The control rail and the OBS
+ * dock use the same white storefront as the rest of the site.
  */
 html:has(.obs-overlay-root),
-html.obs-overlay,
-html:has(.obs-control-root),
-.control-rail,
-.control-deck-theme {
+html.obs-overlay {
   --color-dark: #18181a;
   --color-surface: #222226;
   --color-ink: #f2f2f0;
@@ -521,19 +522,6 @@ html:has(.obs-control-root),
   --color-gold: #c4b49a;
   --color-banner: #c4b49a;
   --font-heading: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
-}
-
-.control-rail,
-.control-deck-theme {
-  background-color: #1c1c1f;
-  color: #b4b4b0;
-}
-
-.control-rail :is(a, button).bg-gold,
-.control-deck-theme :is(a, button).bg-gold {
-  background-color: #c4b49a;
-  color: #18181a;
-  border-radius: 0;
 }
 
 /*
@@ -581,8 +569,8 @@ html:has(.obs-control-root) body {
   overflow: hidden !important;
   height: 100% !important;
   max-height: 100dvh;
-  background-color: #18181a !important;
-  color: #b4b4b0;
+  background-color: #ffffff !important;
+  color: #444444;
 }
 
 html:has(.obs-control-root) .site-shell {
@@ -611,9 +599,46 @@ html:has(.obs-control-root) .site-nav {
   animation: overlay-death 0.9s ease-out;
 }
 
+.control-rail {
+  display: none;
+}
+
 @media (min-width: 1024px) {
+  .control-rail {
+    display: flex;
+    position: fixed;
+    top: var(--site-nav-height);
+    right: 0;
+    z-index: 30;
+    height: calc(100dvh - var(--site-nav-height));
+    width: var(--control-rail-width, 20rem);
+    flex-direction: column;
+    overflow: hidden;
+    border-left: 1px solid rgb(0 0 0 / 0.12);
+    background: var(--color-surface);
+    color: var(--color-muted);
+  }
+
+  html.ggg-chrome-ready .control-rail {
+    transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html.ggg-has-control-rail {
+    --control-rail-width: 20rem;
+  }
+
+  html.ggg-has-control-rail.ggg-control-rail-collapsed {
+    --control-rail-width: 2.5rem;
+  }
+
   html.ggg-has-control-rail .site-shell {
-    padding-right: 20rem;
+    padding-right: var(--control-rail-width);
+  }
+
+  html.ggg-has-control-rail .site-nav {
+    margin-right: calc(-1 * var(--control-rail-width));
+    width: calc(100% + var(--control-rail-width));
+    padding-right: var(--control-rail-width);
   }
 
   html.ggg-has-browse-rail .site-shell {
@@ -633,8 +658,14 @@ html:has(.obs-control-root) .site-nav {
     padding-left: var(--browse-rail-width);
   }
 
+  html.ggg-has-browse-rail.ggg-has-control-rail .site-nav {
+    width: calc(100% + var(--browse-rail-width) + var(--control-rail-width));
+  }
+
   html.ggg-chrome-ready .site-shell {
-    transition: padding-left 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    transition:
+      padding-left 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      padding-right 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   html.ggg-chrome-ready.ggg-has-browse-rail .site-nav {
@@ -643,6 +674,50 @@ html:has(.obs-control-root) .site-nav {
       padding-left 0.32s cubic-bezier(0.22, 1, 0.36, 1),
       width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
+}
+
+.control-rail-body {
+  display: flex;
+  min-height: 0;
+  width: 20rem;
+  flex: 1;
+  flex-direction: column;
+}
+
+.control-rail.is-collapsed .control-rail-body {
+  display: none;
+}
+
+.control-rail-reveal {
+  display: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.control-rail.is-collapsed .control-rail-reveal {
+  display: flex;
+  width: 2.5rem;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.65rem;
+  color: var(--color-ink);
+}
+
+.control-rail-reveal:hover {
+  background: rgb(0 0 0 / 0.05);
+}
+
+.control-rail-reveal span {
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  writing-mode: vertical-rl;
+  text-transform: uppercase;
 }
 
 .browse-rail {

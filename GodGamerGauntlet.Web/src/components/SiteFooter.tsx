@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { usePinnedControlRunId } from "@/lib/controlSession";
 
 function hideOn(pathname: string | null): boolean {
   if (!pathname) return true;
@@ -12,6 +14,10 @@ function hideOn(pathname: string | null): boolean {
 export default function SiteFooter() {
   const pathname = usePathname();
   const { user } = useAuth();
+  const pinnedRunId = usePinnedControlRunId();
+  const [navReady, setNavReady] = useState(false);
+  useEffect(() => setNavReady(true), []);
+  const myRunHref = navReady && pinnedRunId ? `/run/${pinnedRunId}` : "/draft";
 
   if (hideOn(pathname)) return null;
 
@@ -37,8 +43,8 @@ export default function SiteFooter() {
           <Link href="/leaderboard" className="hover:text-ink">
             Boards
           </Link>
-          <Link href="/draft" className="hover:text-ink">
-            Timer
+          <Link href={myRunHref} className="hover:text-ink">
+            My Run
           </Link>
           <Link href="/timer" className="hover:text-ink">
             Desktop app

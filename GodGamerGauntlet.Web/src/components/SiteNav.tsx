@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { usePinnedControlRunId } from "@/lib/controlSession";
 import { useNotifications } from "@/lib/useNotifications";
 import type { User } from "@/lib/api";
 import { timeAgo } from "@/components/RunSocial";
@@ -16,7 +17,6 @@ const speedruns = [
   { href: "/records", label: "Games" },
   { href: "/leaderboard", label: "Boards" },
   { href: "/players", label: "Players" },
-  { href: "/draft", label: "Timer" },
 ];
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -28,6 +28,17 @@ function isActive(pathname: string | null, href: string): boolean {
 export default function SiteNav() {
   const pathname = usePathname();
   const { user, loading, logout } = useAuth();
+  const pinnedRunId = usePinnedControlRunId();
+  const [navReady, setNavReady] = useState(false);
+  useEffect(() => setNavReady(true), []);
+  const links = [
+    ...front,
+    ...speedruns,
+    {
+      href: navReady && pinnedRunId ? `/run/${pinnedRunId}` : "/draft",
+      label: "My Run",
+    },
+  ];
 
   // Overlay is chrome-free for OBS. The control dock hides this via CSS
   // when .obs-control-root is present; the wide control room keeps the nav.
@@ -42,7 +53,7 @@ export default function SiteNav() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm">
-          {[...front, ...speedruns].map((link, index) => {
+          {links.map((link, index) => {
             const active = isActive(pathname, link.href);
             return (
               <span key={link.href} className="inline-flex items-center">
